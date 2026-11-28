@@ -141,6 +141,11 @@ type Stop struct {
 	Timezone           string
 	WheelchairBoarding WheelchairBoarding
 	PlatformCode       string
+	// Direction is the stop's direction from the optional stops.txt direction
+	// column, as written (for example "North" or a bearing in degrees). It is
+	// a OneBusAway extension, not part of the GTFS reference, and is empty
+	// when the column is absent.
+	Direction string
 	// Level is nil when stops.txt gives no level_id or names an unknown one.
 	Level  *Level
 	Access StopAccess
@@ -1075,6 +1080,7 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 	parentStationColumn := csv.OptionalColumn("parent_station")
 	levelIDColumn := csv.OptionalColumn("level_id")
 	accessColumn := csv.OptionalColumn("stop_access")
+	directionColumn := csv.OptionalColumn("direction")
 
 	if err := csv.MissingRequiredColumns(); err != nil {
 		fmt.Println(err)
@@ -1104,6 +1110,7 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 			Timezone:           timezoneColumn.Read(),
 			WheelchairBoarding: parseWheelchairBoarding(wheelchairBoardingColumn.Read()),
 			PlatformCode:       platformCodeColumn.Read(),
+			Direction:          directionColumn.Read(),
 		}
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
 			log.Printf("Skipping stop %+v because of missing keys %s", stop, missingKeys)
