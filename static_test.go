@@ -224,6 +224,39 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
+			desc: "route with empty color cells",
+			content: newZipBuilder().add(
+				"agency.txt",
+				"agency_id,agency_name,agency_url,agency_timezone\na,b,c,d",
+			).add(
+				"routes.txt",
+				"route_id,route_type,route_color,route_text_color\na,3,,\nb,3,123456,",
+			).build(),
+			expected: &Static{
+				Agencies: []Agency{defaultAgency},
+				Routes: []Route{
+					{
+						Id:                "a",
+						Agency:            &defaultAgency,
+						Color:             "FFFFFF",
+						TextColor:         "000000",
+						Type:              RouteType_Bus,
+						ContinuousPickup:  PickupDropOffPolicy_No,
+						ContinuousDropOff: PickupDropOffPolicy_No,
+					},
+					{
+						Id:                "b",
+						Agency:            &defaultAgency,
+						Color:             "123456",
+						TextColor:         "000000",
+						Type:              RouteType_Bus,
+						ContinuousPickup:  PickupDropOffPolicy_No,
+						ContinuousDropOff: PickupDropOffPolicy_No,
+					},
+				},
+			},
+		},
+		{
 			desc: "route with matching specified agency",
 			content: newZipBuilder().add(
 				"agency.txt",

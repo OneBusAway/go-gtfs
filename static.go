@@ -4,6 +4,7 @@ package gtfs
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"log"
@@ -1027,8 +1028,8 @@ func parseRoutes(csv *csv.File, agencies []Agency) (routes []Route, networkIDs [
 		route := Route{
 			Id:                routeID,
 			Agency:            agency,
-			Color:             colorColumn.ReadOr("FFFFFF"),
-			TextColor:         textColorColumn.ReadOr("000000"),
+			Color:             cmp.Or(colorColumn.Read(), "FFFFFF"),
+			TextColor:         cmp.Or(textColorColumn.Read(), "000000"),
 			ShortName:         shortNameColumn.Read(),
 			LongName:          longNameColumn.Read(),
 			Description:       descriptionColumn.Read(),
