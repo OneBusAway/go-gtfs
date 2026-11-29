@@ -312,7 +312,10 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	vehiclesByID := map[VehicleID]*Vehicle{}
 	tripIDToVehicleID := map[TripID]VehicleID{}
 	vehicleIDToTripID := map[VehicleID]TripID{}
-	vehiclesWithNoID := []Vehicle{}
+	// Vehicles with no vehicle descriptor can't be keyed by ID, so they are
+	// kept as pointers and linked to their trip through tripIDToVehicleWithNoID.
+	vehiclesWithNoID := []*Vehicle{}
+	tripIDToVehicleWithNoID := map[TripID]*Vehicle{}
 	for i, entity := range feedMessage.Entity {
 		if shouldSkip[i] {
 			continue
@@ -365,7 +368,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 				}
 				mergeVehicle(vehiclesByID[*vehicle.ID], *vehicle)
 			} else {
-				vehiclesWithNoID = append(vehiclesWithNoID, *vehicle)
+				vehiclesWithNoID = append(vehiclesWithNoID, vehicle)
 			}
 		}
 		if trip != nil && vehicle != nil {
@@ -375,7 +378,12 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 				tripIDToVehicleID[trip.ID] = *vehicle.ID
 				vehicleIDToTripID[*vehicle.ID] = trip.ID
 			} else {
-				trip.Vehicle = vehicle
+				// A trip update's vehicle descriptor with no fields set must not
+				// replace a vehicle position that was reported for the same trip.
+				if prev, ok := tripIDToVehicleWithNoID[trip.ID]; !ok || vehicle.IsEntityInMessage || !prev.IsEntityInMessage {
+					tripIDToVehicleWithNoID[trip.ID] = vehicle
+				}
+				vehicle.Trip = tripsById[trip.ID]
 			}
 		}
 	}
@@ -383,6 +391,8 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	for tripID, trip := range tripsById {
 		if vehicleID, ok := tripIDToVehicleID[tripID]; ok {
 			trip.Vehicle = vehiclesByID[vehicleID]
+		} else if vehicle, ok := tripIDToVehicleWithNoID[tripID]; ok {
+			trip.Vehicle = vehicle
 		}
 		result.Trips = append(result.Trips, *trip)
 	}
@@ -397,7 +407,9 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 		result.Vehicles = append(result.Vehicles, *vehicle)
 	}
-	result.Vehicles = append(result.Vehicles, vehiclesWithNoID...)
+	for _, vehicle := range vehiclesWithNoID {
+		result.Vehicles = append(result.Vehicles, *vehicle)
+	}
 	return &result, nil
 }
 

@@ -303,6 +303,102 @@ func TestRealtime(t *testing.T) {
 			}(),
 		},
 		{
+			name: "vehicle without vehicle descriptor",
+			in: []*gtfsrt.FeedEntity{
+				{
+					Id: ptr("1"),
+					Vehicle: &gtfsrt.VehiclePosition{
+						Trip: &gtfsrt.TripDescriptor{
+							TripId: ptr(tripID1),
+						},
+						Position: &gtfsrt.Position{
+							Latitude:  ptr(float32(1.0)),
+							Longitude: ptr(float32(2.0)),
+						},
+					},
+				},
+			},
+			want: func() *gtfs.Realtime {
+				trip := gtfs.Trip{
+					ID: gtfs.TripID{
+						ID:          tripID1,
+						DirectionID: gtfs.DirectionID_Unspecified,
+					},
+					IsEntityInMessage: false,
+				}
+				vehicle := gtfs.Vehicle{
+					Position: &gtfs.Position{
+						Latitude:  ptr(float32(1.0)),
+						Longitude: ptr(float32(2.0)),
+					},
+					IsEntityInMessage: true,
+				}
+				trip.Vehicle = &vehicle
+				vehicle.Trip = &trip
+
+				return &gtfs.Realtime{
+					CreatedAt: createTime,
+					Trips:     []gtfs.Trip{trip},
+					Vehicles:  []gtfs.Vehicle{vehicle},
+				}
+			}(),
+		},
+		{
+			name: "vehicle without vehicle descriptor and trip update with empty vehicle descriptor",
+			in: []*gtfsrt.FeedEntity{
+				{
+					Id: ptr("1"),
+					Vehicle: &gtfsrt.VehiclePosition{
+						Trip: &gtfsrt.TripDescriptor{
+							TripId: ptr(tripID1),
+						},
+						Position: &gtfsrt.Position{
+							Latitude:  ptr(float32(1.0)),
+							Longitude: ptr(float32(2.0)),
+						},
+					},
+				},
+				{
+					Id: ptr("2"),
+					TripUpdate: &gtfsrt.TripUpdate{
+						Trip: &gtfsrt.TripDescriptor{
+							TripId: ptr(tripID1),
+						},
+						Vehicle: &gtfsrt.VehicleDescriptor{},
+					},
+				},
+			},
+			want: func() *gtfs.Realtime {
+				trip := gtfs.Trip{
+					ID: gtfs.TripID{
+						ID:          tripID1,
+						DirectionID: gtfs.DirectionID_Unspecified,
+					},
+					EntityIndex:       1,
+					IsEntityInMessage: true,
+				}
+				vehicle := gtfs.Vehicle{
+					Position: &gtfs.Position{
+						Latitude:  ptr(float32(1.0)),
+						Longitude: ptr(float32(2.0)),
+					},
+					IsEntityInMessage: true,
+				}
+				emptyDescriptorVehicle := gtfs.Vehicle{
+					IsEntityInMessage: false,
+				}
+				trip.Vehicle = &vehicle
+				vehicle.Trip = &trip
+				emptyDescriptorVehicle.Trip = &trip
+
+				return &gtfs.Realtime{
+					CreatedAt: createTime,
+					Trips:     []gtfs.Trip{trip},
+					Vehicles:  []gtfs.Vehicle{vehicle, emptyDescriptorVehicle},
+				}
+			}(),
+		},
+		{
 			name: "alert",
 			in: []*gtfsrt.FeedEntity{
 				{
