@@ -339,6 +339,36 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
+			desc: "stop with direction",
+			content: newZipBuilder().add(
+				"stops.txt",
+				"stop_id,stop_name,direction",
+				"a,Main & 1st,North",
+				"b,Main & 2nd,270",
+				"c,Main & 3rd,",
+			).build(),
+			expected: &Static{
+				Stops: []Stop{
+					{Id: "a", Name: "Main & 1st", Direction: "North"},
+					{Id: "b", Name: "Main & 2nd", Direction: "270"},
+					{Id: "c", Name: "Main & 3rd"},
+				},
+			},
+		},
+		{
+			desc: "stop without direction column",
+			content: newZipBuilder().add(
+				"stops.txt",
+				"stop_id,stop_name",
+				"a,Main & 1st",
+			).build(),
+			expected: &Static{
+				Stops: []Stop{
+					{Id: "a", Name: "Main & 1st"},
+				},
+			},
+		},
+		{
 			desc: "stop with parent",
 			content: newZipBuilder().add(
 				"stops.txt",
