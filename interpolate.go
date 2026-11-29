@@ -36,7 +36,7 @@ func interpolateStopTimes(times []ScheduledStopTime) []ScheduledStopTime {
 					endTime = getTime(&result[endIdx], tType)
 				}
 				intervals := endIdx - startIdx
-				if startIdx >= 0 && endIdx < n && endTime > startTime && intervals > 0 {
+				if startIdx >= 0 && endIdx < n && endTime >= startTime && intervals > 0 {
 					delta := (endTime - startTime) / time.Duration(intervals)
 					for j := 1; j < intervals; j++ {
 						setTime(&result[startIdx+j], tType, startTime+time.Duration(j)*delta)
@@ -82,7 +82,7 @@ func interpolateStopTimesByShapeDist(times []ScheduledStopTime) []ScheduledStopT
 			}
 			startTime := getTime(&result[startIdx], tType)
 			endTime := getTime(&result[endIdx], tType)
-			if endTime <= startTime {
+			if endTime < startTime {
 				i = endIdx
 				continue
 			}
