@@ -88,6 +88,23 @@ func TestInterpolateStopTimes_MissingLast(t *testing.T) {
 	}
 }
 
+func TestInterpolateStopTimes_EqualBoundingTimes(t *testing.T) {
+	// Minute-granularity schedules often repeat a time across timepoints; the
+	// stops between them are at that same time, not left untimed.
+	st := []ScheduledStopTime{
+		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00")},
+		{StopSequence: 2},
+		{StopSequence: 3},
+		{StopSequence: 4, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00")},
+	}
+	got := interpolateStopTimes(st)
+	for i := 1; i <= 2; i++ {
+		if got[i].ArrivalTime != dur("08:00:00") || got[i].DepartureTime != dur("08:00:00") {
+			t.Errorf("record %d = %v/%v, want 08:00:00", i+1, got[i].ArrivalTime, got[i].DepartureTime)
+		}
+	}
+}
+
 // --- Tests for interpolateStopTimesByShapeDist (distance-weighted) ---
 
 func TestInterpolateStopTimesByShapeDist_Normal(t *testing.T) {
@@ -339,5 +356,18 @@ func TestInterpolateStopTimesByShapeDist_OutOfRangeDistanceFallsBackToEven(t *te
 	got := interpolateStopTimesByShapeDist(st)
 	if !almostEq(got[1].ArrivalTime, dur("08:10:00")) || !almostEq(got[1].DepartureTime, dur("08:10:00")) {
 		t.Errorf("got %v/%v, want 08:10:00 (even interpolation)", got[1].ArrivalTime, got[1].DepartureTime)
+	}
+}
+
+func TestInterpolateStopTimesByShapeDist_EqualBoundingTimes(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	st := []ScheduledStopTime{
+		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: f(0)},
+		{StopSequence: 2, ShapeDistanceTraveled: f(40)},
+		{StopSequence: 3, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: f(100)},
+	}
+	got := interpolateStopTimesByShapeDist(st)
+	if got[1].ArrivalTime != dur("08:00:00") || got[1].DepartureTime != dur("08:00:00") {
+		t.Errorf("got %v/%v, want 08:00:00", got[1].ArrivalTime, got[1].DepartureTime)
 	}
 }
