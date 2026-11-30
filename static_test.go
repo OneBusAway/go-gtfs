@@ -2157,6 +2157,37 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
+			desc: "frequencies with a non-positive headway_secs",
+			content: newZipBuilderWithDefaults().add(
+				"frequencies.txt",
+				"trip_id,start_time,end_time,headway_secs",
+				"trip_id,00:00:00,01:00:00,0",
+				"trip_id,01:00:00,02:00:00,-60",
+				"trip_id,02:00:00,03:00:00,180",
+			).build(),
+			expected: &Static{
+				Agencies: []Agency{defaultAgency},
+				Routes:   []Route{defaultRoute},
+				Services: []Service{defaultService},
+				Stops:    []Stop{defaultStop},
+				Trips: []ScheduledTrip{
+					{
+						ID:      defaultTrip.ID,
+						Route:   &defaultRoute,
+						Service: &defaultService,
+						Frequencies: []Frequency{
+							{
+								StartTime:  2 * time.Hour,
+								EndTime:    3 * time.Hour,
+								Headway:    3 * time.Minute,
+								ExactTimes: FrequencyBased,
+							},
+						},
+					},
+				},
+			},
+		},
+		{
 			desc: "frequencies with missing trip",
 			content: newZipBuilderWithDefaults().add(
 				"frequencies.txt",

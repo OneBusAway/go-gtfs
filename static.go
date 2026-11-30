@@ -2417,7 +2417,7 @@ func parseFrequencies(csv *csv.File, tripIDToScheduledTrip map[string]*Scheduled
 			continue
 		}
 		headwaySecsOrNil := parseInt32(headwaySecs)
-		if headwaySecsOrNil == nil {
+		if headwaySecsOrNil == nil || *headwaySecsOrNil <= 0 {
 			log.Print("Skipping frequency because of invalid headway_secs")
 			continue
 		}
