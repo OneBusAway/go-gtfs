@@ -2891,3 +2891,69 @@ func TestParseStopType(t *testing.T) {
 		}
 	}
 }
+
+func TestParseStatic_PaddedStopSequenceIsKept(t *testing.T) {
+	content := newZipBuilderWithDefaults().add(
+		"stops.txt",
+		"stop_id",
+		"s1",
+		"s2",
+	).add(
+		"stop_times.txt",
+		"trip_id,stop_id,arrival_time,departure_time,stop_sequence",
+		"trip_id,s2,08:10:00,08:10:00, 10 ",
+		"trip_id,s1,08:00:00,08:00:00,2",
+	).build()
+
+	for _, tc := range []struct {
+		desc string
+		mode StopTimesMode
+	}{
+		{"full stop times", StopTimesFull},
+		{"stops only", StopTimesStopsOnly},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			static, err := ParseStatic(content, ParseStaticOptions{StopTimes: tc.mode})
+			if err != nil {
+				t.Fatalf("ParseStatic() got error %v, want nil", err)
+			}
+			trip := static.Trips[0]
+			var got []string
+			var gotSequences []int
+			if tc.mode == StopTimesFull {
+				for _, st := range trip.StopTimes {
+					got = append(got, st.Stop.Id)
+					gotSequences = append(gotSequences, st.StopSequence)
+				}
+				if diff := cmp.Diff([]int{2, 10}, gotSequences); diff != "" {
+					t.Errorf("stop sequences got != want, diff=%s", diff)
+				}
+			} else {
+				for _, stop := range trip.Stops {
+					got = append(got, stop.Id)
+				}
+			}
+			if diff := cmp.Diff([]string{"s1", "s2"}, got); diff != "" {
+				t.Errorf("trip stops got != want, diff=%s", diff)
+			}
+		})
+	}
+}
+
+func TestParseStatic_PaddedRouteSortOrderIsKept(t *testing.T) {
+	content := newZipBuilder().add(
+		"agency.txt",
+		"agency_id,agency_name,agency_url,agency_timezone\na,b,c,d",
+	).add(
+		"routes.txt",
+		"route_id,route_type,route_sort_order\na,3, 5 ",
+	).build()
+
+	static, err := ParseStatic(content, ParseStaticOptions{})
+	if err != nil {
+		t.Fatalf("ParseStatic() got error %v, want nil", err)
+	}
+	if diff := cmp.Diff(ptr(int32(5)), static.Routes[0].SortOrder); diff != "" {
+		t.Errorf("route sort order got != want, diff=%s", diff)
+	}
+}

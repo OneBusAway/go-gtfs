@@ -1056,7 +1056,7 @@ func parseRouteSortOrder(raw string) *int32 {
 	if raw == "" {
 		return nil
 	}
-	i, err := strconv.Atoi(raw)
+	i, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil {
 		return nil
 	}
@@ -1832,7 +1832,7 @@ func newStopTimeReader(f *csv.File, refs stopTimeReferences) (*stopTimeReader, [
 // GTFS-Flex rule.
 func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
 	rawStopSequence := r.stopSequenceColumn.Read()
-	stopSequence, err := strconv.Atoi(rawStopSequence)
+	stopSequence, err := strconv.Atoi(strings.TrimSpace(rawStopSequence))
 	if err != nil {
 		log.Printf("Skipping stop time because stop_sequence %q is not an integer", rawStopSequence)
 		return ScheduledStopTime{}, false
@@ -1935,7 +1935,7 @@ func parseTripStops(csv *csv.File, stopIdToStop map[string]*Stop, trips []Schedu
 	}
 
 	visitsByTrip := readTripRows(csv, tripIDColumn, len(trips), tripIndexByID(trips), func() (stopVisit, bool) {
-		stopSequence, err := strconv.Atoi(stopSequenceColumn.Read())
+		stopSequence, err := strconv.Atoi(strings.TrimSpace(stopSequenceColumn.Read()))
 		if err != nil {
 			return stopVisit{}, false
 		}
