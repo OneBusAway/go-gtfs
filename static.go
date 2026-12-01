@@ -1882,7 +1882,7 @@ func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
 		ContinuousDropOff:     parsePickupDropOffPolicy(r.continuousDropOffColumn.ReadOr("")),
 		ShapeDistanceTraveled: parseFloat64(r.shapeDistanceTraveledColumn.Read()),
 		// A windowed record has no exact time whatever timepoint says.
-		ExactTimes: !windowed && r.timepointColumn.ReadOr("1") != "0",
+		ExactTimes: !windowed && strings.TrimSpace(r.timepointColumn.ReadOr("1")) != "0",
 		Flex: newFlexStopTime(FlexStopTime{
 			Location:                 place.location,
 			LocationGroup:            place.group,
