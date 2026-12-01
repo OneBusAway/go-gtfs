@@ -30,7 +30,7 @@ func (b BikesAllowed) String() string {
 }
 
 func parseBikesAllowed(s string) BikesAllowed {
-	switch s {
+	switch strings.TrimSpace(s) {
 	case "1":
 		return BikesAllowed_Allowed
 	case "2":
@@ -65,7 +65,7 @@ func (c CarsAllowed) String() string {
 }
 
 func parseCarsAllowed(s string) CarsAllowed {
-	switch s {
+	switch strings.TrimSpace(s) {
 	case "1":
 		return CarsAllowed_Allowed
 	case "2":
@@ -85,7 +85,7 @@ const (
 )
 
 func parseDirectionID_GTFSStatic(s string) DirectionID {
-	switch s {
+	switch strings.TrimSpace(s) {
 	case "0":
 		return DirectionID_False
 	case "1":
@@ -127,7 +127,7 @@ const (
 )
 
 func parseExactTimes(s string) ExactTimes {
-	switch s {
+	switch strings.TrimSpace(s) {
 	case "0":
 		return FrequencyBased
 	case "1":
@@ -166,7 +166,7 @@ const (
 )
 
 func parsePickupDropOffPolicy(s string) PickupDropOffPolicy {
-	switch s {
+	switch strings.TrimSpace(s) {
 	case "0":
 		return PickupDropOffPolicy_Yes
 	case "2":
@@ -184,7 +184,7 @@ func parsePickupDropOffPolicy(s string) PickupDropOffPolicy {
 // continuous_drop_off, which default to 1, so those keep using
 // parsePickupDropOffPolicy directly.
 func parsePickupDropOffPolicyOrYes(s string) PickupDropOffPolicy {
-	if s == "" {
+	if strings.TrimSpace(s) == "" {
 		return PickupDropOffPolicy_Yes
 	}
 	return parsePickupDropOffPolicy(s)
@@ -358,7 +358,7 @@ const (
 )
 
 func parseRouteType_GTFSStatic(s string) RouteType {
-	switch s {
+	switch strings.TrimSpace(s) {
 	case "0":
 		return RouteType_Tram
 	case "1":
@@ -1033,7 +1033,7 @@ const (
 )
 
 func parseWheelchairBoarding(s string) WheelchairBoarding {
-	switch s {
+	switch strings.TrimSpace(s) {
 	case "1":
 		return WheelchairBoarding_Possible
 	case "2":
@@ -1129,7 +1129,7 @@ func (c CemvSupport) String() string {
 }
 
 func parseCemvSupport(s string) CemvSupport {
-	switch s {
+	switch strings.TrimSpace(s) {
 	case "1":
 		return CemvSupport_Supported
 	case "2":

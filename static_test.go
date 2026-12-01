@@ -2957,3 +2957,50 @@ func TestParseStatic_PaddedRouteSortOrderIsKept(t *testing.T) {
 		t.Errorf("route sort order got != want, diff=%s", diff)
 	}
 }
+
+func TestParseStatic_PaddedEnumCellsAreKept(t *testing.T) {
+	content := newZipBuilder().add(
+		"agency.txt",
+		"agency_id,agency_name,agency_url,agency_timezone\na,b,c,d",
+	).add(
+		"routes.txt",
+		"route_id,route_type",
+		"route_id, 3 ",
+	).add(
+		"stops.txt",
+		"stop_id",
+		"s1",
+	).add(
+		"calendar.txt",
+		"service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date",
+		"service_id,0,0,0,0,0,0,0,20220504,20220507",
+	).add(
+		"trips.txt",
+		"route_id,service_id,trip_id,direction_id",
+		"route_id,service_id,trip_id, 0 ",
+	).add(
+		"stop_times.txt",
+		"trip_id,stop_id,arrival_time,departure_time,stop_sequence,pickup_type,drop_off_type,timepoint",
+		"trip_id,s1,08:00:00,08:00:00,1, 0 , 0 , 0 ",
+	).build()
+
+	static, err := ParseStatic(content, ParseStaticOptions{})
+	if err != nil {
+		t.Fatalf("ParseStatic() got error %v, want nil", err)
+	}
+	if got := static.Routes[0].Type; got != RouteType_Bus {
+		t.Errorf("route type got %v, want %v", got, RouteType_Bus)
+	}
+	trip := static.Trips[0]
+	if got := trip.DirectionId; got != DirectionID_False {
+		t.Errorf("trip direction id got %v, want %v", got, DirectionID_False)
+	}
+	st := trip.StopTimes[0]
+	if st.PickupType != PickupDropOffPolicy_Yes || st.DropOffType != PickupDropOffPolicy_Yes {
+		t.Errorf("stop time pickup/drop off got %v/%v, want %v/%v",
+			st.PickupType, st.DropOffType, PickupDropOffPolicy_Yes, PickupDropOffPolicy_Yes)
+	}
+	if st.ExactTimes {
+		t.Errorf("stop time exact times got true, want false for timepoint 0")
+	}
+}
