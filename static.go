@@ -1450,7 +1450,7 @@ func parseCalendar(f *csv.File, m map[string]Service, timezone *time.Location) {
 	}
 
 	parseBool := func(s string) bool {
-		return s == "1"
+		return strings.TrimSpace(s) == "1"
 	}
 	for f.NextRow() {
 		startDate, err := parseTime(startDateColumn.Read(), timezone)
@@ -1503,7 +1503,7 @@ func parseCalendarDates(csv *csv.File, m map[string]Service, timezone *time.Loca
 		if err != nil {
 			continue
 		}
-		exceptionType := exceptionTypeColumn.Read()
+		exceptionType := strings.TrimSpace(exceptionTypeColumn.Read())
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
 			log.Printf("Skipping calendar because of missing keys %s", missingKeys)
 			continue
