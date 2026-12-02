@@ -2958,6 +2958,68 @@ func TestParseStatic_PaddedRouteSortOrderIsKept(t *testing.T) {
 	}
 }
 
+func TestParseStatic_PaddedCalendarDayFlags(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{value: " 1 ", want: true},
+		{value: " 0 ", want: false},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			content := newZipBuilder().add(
+				"calendar.txt",
+				"service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date",
+				"service_id,"+strings.Repeat(tc.value+",", 7)+"20220504,20220507",
+			).build()
+
+			static, err := ParseStatic(content, ParseStaticOptions{})
+			if err != nil {
+				t.Fatalf("ParseStatic() got error %v, want nil", err)
+			}
+			want := []Service{{
+				Id:        "service_id",
+				Monday:    tc.want,
+				Tuesday:   tc.want,
+				Wednesday: tc.want,
+				Thursday:  tc.want,
+				Friday:    tc.want,
+				Saturday:  tc.want,
+				Sunday:    tc.want,
+				StartDate: may4,
+				EndDate:   may7,
+			}}
+			if diff := cmp.Diff(want, static.Services); diff != "" {
+				t.Errorf("services got != want, diff=%s", diff)
+			}
+		})
+	}
+}
+
+func TestParseStatic_PaddedCalendarDateExceptionTypes(t *testing.T) {
+	content := newZipBuilder().add(
+		"calendar_dates.txt",
+		"service_id,date,exception_type",
+		"service_id,20220504, 1 ",
+		"service_id,20220507, 2 ",
+	).build()
+
+	static, err := ParseStatic(content, ParseStaticOptions{})
+	if err != nil {
+		t.Fatalf("ParseStatic() got error %v, want nil", err)
+	}
+	want := []Service{{
+		Id:           "service_id",
+		StartDate:    may4,
+		EndDate:      may7,
+		AddedDates:   []time.Time{may4},
+		RemovedDates: []time.Time{may7},
+	}}
+	if diff := cmp.Diff(want, static.Services); diff != "" {
+		t.Errorf("services got != want, diff=%s", diff)
+	}
+}
+
 func TestParseStatic_PaddedEnumCellsAreKept(t *testing.T) {
 	content := newZipBuilder().add(
 		"agency.txt",
