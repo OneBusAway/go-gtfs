@@ -32,10 +32,14 @@ func main() {
 		},
 		Commands: []*cli.Command{
 			{
-				Name:  "static",
-				Usage: "parse a GTFS static message",
-				Action: func(*cli.Context) error {
+				Name:      "static",
+				Usage:     "parse a GTFS static message",
+				ArgsUsage: "[path, default google_transit.zip]",
+				Action: func(ctx *cli.Context) error {
 					path := "google_transit.zip"
+					if ctx.Args().Len() > 0 {
+						path = ctx.Args().First()
+					}
 					b, err := os.ReadFile(path)
 					if err != nil {
 						return fmt.Errorf("failed to read file %s: %w", path, err)
