@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"log"
 	"strings"
 	"testing"
 	"time"
@@ -2991,6 +2992,131 @@ func TestParseStatic_PaddedCalendarDayFlags(t *testing.T) {
 			}}
 			if diff := cmp.Diff(want, static.Services); diff != "" {
 				t.Errorf("services got != want, diff=%s", diff)
+			}
+		})
+	}
+}
+
+func TestParseStatic_InvalidCalendarDatesAreLoggedAndSkipped(t *testing.T) {
+	const calendarHeader = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date"
+	const exceptionHeader = "service_id,date,exception_type"
+	for _, tc := range []struct {
+		desc    string
+		content []byte
+		want    Service
+		wantLog []string
+	}{
+		{
+			desc: "invalid start_date",
+			content: newZipBuilder().add(
+				"calendar.txt", calendarHeader,
+				"invalid,1,0,0,0,0,0,0,not-a-date,20220507",
+				"service_id,1,0,0,0,0,0,0,20220504,20220507",
+			).build(),
+			want:    Service{Id: "service_id", Monday: true, StartDate: may4, EndDate: may7},
+			wantLog: []string{"Skipping calendar.txt row because of invalid start_date:", "not-a-date"},
+		},
+		{
+			desc: "invalid end_date",
+			content: newZipBuilder().add(
+				"calendar.txt", calendarHeader,
+				"invalid,1,0,0,0,0,0,0,20220504,20220230",
+				"service_id,1,0,0,0,0,0,0,20220504,20220507",
+			).build(),
+			want:    Service{Id: "service_id", Monday: true, StartDate: may4, EndDate: may7},
+			wantLog: []string{"Skipping calendar.txt row because of invalid end_date:", "20220230"},
+		},
+		{
+			desc: "invalid added date",
+			content: newZipBuilder().add(
+				"calendar_dates.txt", exceptionHeader,
+				"service_id,20221301,1",
+				"service_id,20220504,1",
+				"service_id,20220507,2",
+			).build(),
+			want:    Service{Id: "service_id", StartDate: may4, EndDate: may7, AddedDates: []time.Time{may4}, RemovedDates: []time.Time{may7}},
+			wantLog: []string{"Skipping calendar_dates.txt row because of invalid date:", "20221301"},
+		},
+		{
+			desc: "invalid removed date",
+			content: newZipBuilder().add(
+				"calendar_dates.txt", exceptionHeader,
+				"service_id,20221301,2",
+				"service_id,20220504,1",
+				"service_id,20220507,2",
+			).build(),
+			want:    Service{Id: "service_id", StartDate: may4, EndDate: may7, AddedDates: []time.Time{may4}, RemovedDates: []time.Time{may7}},
+			wantLog: []string{"Skipping calendar_dates.txt row because of invalid date:", "20221301"},
+		},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			var output bytes.Buffer
+			originalOutput := log.Writer()
+			t.Cleanup(func() { log.SetOutput(originalOutput) })
+			log.SetOutput(&output)
+
+			static, err := ParseStatic(tc.content, ParseStaticOptions{})
+			if err != nil {
+				t.Fatalf("ParseStatic() got error %v, want nil", err)
+			}
+			if diff := cmp.Diff([]Service{tc.want}, static.Services); diff != "" {
+				t.Errorf("services got != want, diff=%s", diff)
+			}
+			for _, want := range tc.wantLog {
+				if got := output.String(); !strings.Contains(got, want) {
+					t.Errorf("log output got %q, want to contain %q", got, want)
+				}
+			}
+			if got := strings.Count(output.String(), tc.wantLog[0]); got != 1 {
+				t.Errorf("calendar date error log count got %d, want 1", got)
+			}
+		})
+	}
+}
+
+func TestParseStatic_ValidCalendarDatesDoNotLog(t *testing.T) {
+	for _, tc := range []struct {
+		desc    string
+		padding string
+	}{
+		{desc: "ordinary"},
+		{desc: "whitespace padded", padding: " "},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			startDate := tc.padding + "20220504" + tc.padding
+			endDate := tc.padding + "20220507" + tc.padding
+			content := newZipBuilder().add(
+				"calendar.txt",
+				"service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date",
+				"service_id,1,0,0,0,0,0,0,"+startDate+","+endDate,
+			).add(
+				"calendar_dates.txt",
+				"service_id,date,exception_type",
+				"service_id,"+startDate+",1",
+				"service_id,"+endDate+",2",
+			).build()
+
+			var output bytes.Buffer
+			originalOutput := log.Writer()
+			t.Cleanup(func() { log.SetOutput(originalOutput) })
+			log.SetOutput(&output)
+
+			static, err := ParseStatic(content, ParseStaticOptions{})
+			if err != nil {
+				t.Fatalf("ParseStatic() got error %v, want nil", err)
+			}
+			want := []Service{{Id: "service_id", Monday: true, StartDate: may4, EndDate: may7, AddedDates: []time.Time{may4}, RemovedDates: []time.Time{may7}}}
+			if diff := cmp.Diff(want, static.Services); diff != "" {
+				t.Errorf("services got != want, diff=%s", diff)
+			}
+			for _, message := range []string{
+				"Skipping calendar.txt row because of invalid start_date:",
+				"Skipping calendar.txt row because of invalid end_date:",
+				"Skipping calendar_dates.txt row because of invalid date:",
+			} {
+				if got := output.String(); strings.Contains(got, message) {
+					t.Errorf("log output got %q, want no calendar date errors", got)
+				}
 			}
 		})
 	}

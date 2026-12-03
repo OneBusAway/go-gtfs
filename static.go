@@ -1455,10 +1455,12 @@ func parseCalendar(f *csv.File, m map[string]Service, timezone *time.Location) {
 	for f.NextRow() {
 		startDate, err := parseTime(startDateColumn.Read(), timezone)
 		if err != nil {
+			log.Printf("Skipping calendar.txt row because of invalid start_date: %v", err)
 			continue
 		}
 		endDate, err := parseTime(endDateColumn.Read(), timezone)
 		if err != nil {
+			log.Printf("Skipping calendar.txt row because of invalid end_date: %v", err)
 			continue
 		}
 		service := Service{
@@ -1501,6 +1503,7 @@ func parseCalendarDates(csv *csv.File, m map[string]Service, timezone *time.Loca
 		serviceId := serviceIDColumn.Read()
 		date, err := parseTime(dateColumn.Read(), timezone)
 		if err != nil {
+			log.Printf("Skipping calendar_dates.txt row because of invalid date: %v", err)
 			continue
 		}
 		exceptionType := strings.TrimSpace(exceptionTypeColumn.Read())
