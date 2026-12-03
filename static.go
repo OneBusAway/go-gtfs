@@ -1534,7 +1534,7 @@ func parseCalendarDates(csv *csv.File, m map[string]Service, timezone *time.Loca
 }
 
 func parseTime(s string, timezone *time.Location) (time.Time, error) {
-	return time.ParseInLocation("20060102", s, timezone)
+	return time.ParseInLocation("20060102", strings.TrimSpace(s), timezone)
 }
 
 func parseScheduledTrips(csv *csv.File, routeIdToRoute map[string]*Route, services []Service, shapeIDToShape map[string]*Shape) []ScheduledTrip {
