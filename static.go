@@ -1453,18 +1453,19 @@ func parseCalendar(f *csv.File, m map[string]Service, timezone *time.Location) {
 		return strings.TrimSpace(s) == "1"
 	}
 	for f.NextRow() {
+		serviceId := serviceIDColumn.Read()
 		startDate, err := parseTime(startDateColumn.Read(), timezone)
 		if err != nil {
-			log.Printf("Skipping calendar.txt row because of invalid start_date: %v", err)
+			log.Printf("Skipping calendar.txt row because of invalid start_date: %v (service_id %q)", err, serviceId)
 			continue
 		}
 		endDate, err := parseTime(endDateColumn.Read(), timezone)
 		if err != nil {
-			log.Printf("Skipping calendar.txt row because of invalid end_date: %v", err)
+			log.Printf("Skipping calendar.txt row because of invalid end_date: %v (service_id %q)", err, serviceId)
 			continue
 		}
 		service := Service{
-			Id:        serviceIDColumn.Read(),
+			Id:        serviceId,
 			Monday:    parseBool(dayColumns[0].Read()),
 			Tuesday:   parseBool(dayColumns[1].Read()),
 			Wednesday: parseBool(dayColumns[2].Read()),
@@ -1503,7 +1504,7 @@ func parseCalendarDates(csv *csv.File, m map[string]Service, timezone *time.Loca
 		serviceId := serviceIDColumn.Read()
 		date, err := parseTime(dateColumn.Read(), timezone)
 		if err != nil {
-			log.Printf("Skipping calendar_dates.txt row because of invalid date: %v", err)
+			log.Printf("Skipping calendar_dates.txt row because of invalid date: %v (service_id %q)", err, serviceId)
 			continue
 		}
 		exceptionType := strings.TrimSpace(exceptionTypeColumn.Read())
