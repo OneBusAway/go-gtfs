@@ -3010,43 +3010,43 @@ func TestParseStatic_InvalidCalendarDatesAreLoggedAndSkipped(t *testing.T) {
 			desc: "invalid start_date",
 			content: newZipBuilder().add(
 				"calendar.txt", calendarHeader,
-				"invalid,1,0,0,0,0,0,0,not-a-date,20220507",
+				"invalid_start,1,0,0,0,0,0,0,not-a-date,20220507",
 				"service_id,1,0,0,0,0,0,0,20220504,20220507",
 			).build(),
 			want:    Service{Id: "service_id", Monday: true, StartDate: may4, EndDate: may7},
-			wantLog: []string{"Skipping calendar.txt row because of invalid start_date:", "not-a-date"},
+			wantLog: []string{"Skipping calendar.txt row because of invalid start_date:", "not-a-date", `service_id "invalid_start"`},
 		},
 		{
 			desc: "invalid end_date",
 			content: newZipBuilder().add(
 				"calendar.txt", calendarHeader,
-				"invalid,1,0,0,0,0,0,0,20220504,20220230",
+				"invalid_end,1,0,0,0,0,0,0,20220504,20220230",
 				"service_id,1,0,0,0,0,0,0,20220504,20220507",
 			).build(),
 			want:    Service{Id: "service_id", Monday: true, StartDate: may4, EndDate: may7},
-			wantLog: []string{"Skipping calendar.txt row because of invalid end_date:", "20220230"},
+			wantLog: []string{"Skipping calendar.txt row because of invalid end_date:", "20220230", `service_id "invalid_end"`},
 		},
 		{
 			desc: "invalid added date",
 			content: newZipBuilder().add(
 				"calendar_dates.txt", exceptionHeader,
-				"service_id,20221301,1",
+				"invalid_added,20221301,1",
 				"service_id,20220504,1",
 				"service_id,20220507,2",
 			).build(),
 			want:    Service{Id: "service_id", StartDate: may4, EndDate: may7, AddedDates: []time.Time{may4}, RemovedDates: []time.Time{may7}},
-			wantLog: []string{"Skipping calendar_dates.txt row because of invalid date:", "20221301"},
+			wantLog: []string{"Skipping calendar_dates.txt row because of invalid date:", "20221301", `service_id "invalid_added"`},
 		},
 		{
 			desc: "invalid removed date",
 			content: newZipBuilder().add(
 				"calendar_dates.txt", exceptionHeader,
-				"service_id,20221301,2",
+				"invalid_removed,20221301,2",
 				"service_id,20220504,1",
 				"service_id,20220507,2",
 			).build(),
 			want:    Service{Id: "service_id", StartDate: may4, EndDate: may7, AddedDates: []time.Time{may4}, RemovedDates: []time.Time{may7}},
-			wantLog: []string{"Skipping calendar_dates.txt row because of invalid date:", "20221301"},
+			wantLog: []string{"Skipping calendar_dates.txt row because of invalid date:", "20221301", `service_id "invalid_removed"`},
 		},
 	} {
 		t.Run(tc.desc, func(t *testing.T) {
