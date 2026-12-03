@@ -130,6 +130,17 @@ type VehicleID struct {
 	LicensePlate string
 }
 
+// Less orders vehicle ids by ID, then Label, then LicensePlate.
+func (v1 VehicleID) Less(v2 VehicleID) bool {
+	if v1.ID != v2.ID {
+		return v1.ID < v2.ID
+	}
+	if v1.Label != v2.Label {
+		return v1.Label < v2.Label
+	}
+	return v1.LicensePlate < v2.LicensePlate
+}
+
 type Position struct {
 	// Degrees North, in the WGS-84 coordinate system.
 	Latitude *float32
@@ -407,6 +418,11 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 		result.Vehicles = append(result.Vehicles, *vehicle)
 	}
+	// Map iteration order is random; sort like the trips so the output is
+	// deterministic.
+	sort.Slice(result.Vehicles, func(i, j int) bool {
+		return result.Vehicles[i].ID.Less(*result.Vehicles[j].ID)
+	})
 	for _, vehicle := range vehiclesWithNoID {
 		result.Vehicles = append(result.Vehicles, *vehicle)
 	}
