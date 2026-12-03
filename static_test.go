@@ -2996,6 +2996,43 @@ func TestParseStatic_PaddedCalendarDayFlags(t *testing.T) {
 	}
 }
 
+func TestParseStatic_PaddedCalendarDatesAreKept(t *testing.T) {
+	for _, tc := range []struct {
+		desc    string
+		content []byte
+		want    Service
+	}{
+		{
+			desc: "calendar start_date and end_date",
+			content: newZipBuilder().add(
+				"calendar.txt",
+				"service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date",
+				"service_id,1,0,0,0,0,0,0, 20220504 , 20220507 ",
+			).build(),
+			want: Service{Id: "service_id", Monday: true, StartDate: may4, EndDate: may7},
+		},
+		{
+			desc: "calendar_dates date",
+			content: newZipBuilder().add(
+				"calendar_dates.txt",
+				"service_id,date,exception_type",
+				"service_id, 20220504 ,1",
+			).build(),
+			want: Service{Id: "service_id", StartDate: may4, EndDate: may4, AddedDates: []time.Time{may4}},
+		},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			static, err := ParseStatic(tc.content, ParseStaticOptions{})
+			if err != nil {
+				t.Fatalf("ParseStatic() got error %v, want nil", err)
+			}
+			if diff := cmp.Diff([]Service{tc.want}, static.Services); diff != "" {
+				t.Errorf("services got != want, diff=%s", diff)
+			}
+		})
+	}
+}
+
 func TestParseStatic_PaddedCalendarDateExceptionTypes(t *testing.T) {
 	content := newZipBuilder().add(
 		"calendar_dates.txt",
