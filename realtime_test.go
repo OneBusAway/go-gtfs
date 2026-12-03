@@ -1233,3 +1233,32 @@ func TestRealtimeAlertHasEffect(t *testing.T) {
 		}
 	}
 }
+
+func TestRealtimeVehiclesAreSortedByID(t *testing.T) {
+	var in []*gtfsrt.FeedEntity
+	for _, id := range []string{"vehicle-c", "vehicle-a", "vehicle-b"} {
+		in = append(in, &gtfsrt.FeedEntity{
+			Id: ptr(id),
+			Vehicle: &gtfsrt.VehiclePosition{
+				Vehicle: &gtfsrt.VehicleDescriptor{Id: ptr(id)},
+			},
+		})
+	}
+	header := &gtfsrt.FeedHeader{
+		GtfsRealtimeVersion: ptr("2.0"),
+		Timestamp:           ptr(uint64(createTime.Unix())),
+	}
+	want := []string{"vehicle-a", "vehicle-b", "vehicle-c"}
+
+	// Map iteration order varies between runs, so parse repeatedly.
+	for range 20 {
+		got := testutil.MustParse(t, header, in, &gtfs.ParseRealtimeOptions{})
+		var gotIDs []string
+		for _, vehicle := range got.Vehicles {
+			gotIDs = append(gotIDs, vehicle.ID.ID)
+		}
+		if diff := cmp.Diff(want, gotIDs); diff != "" {
+			t.Fatalf("vehicle IDs got != want, diff=%s", diff)
+		}
+	}
+}
