@@ -3229,3 +3229,59 @@ func TestParseStatic_PaddedEnumCellsAreKept(t *testing.T) {
 		t.Errorf("stop time exact times got true, want false for timepoint 0")
 	}
 }
+
+func TestParseStatic_BlankTimeTakesOtherTime(t *testing.T) {
+	const header = "stop_id,trip_id,arrival_time,departure_time,stop_sequence"
+
+	for _, tc := range []struct {
+		desc              string
+		row               string
+		expectedArrival   time.Duration
+		expectedDeparture time.Duration
+	}{
+		{
+			desc:              "empty arrival",
+			row:               "stop_id,trip_id,,13:14:15,50",
+			expectedArrival:   13*time.Hour + 14*time.Minute + 15*time.Second,
+			expectedDeparture: 13*time.Hour + 14*time.Minute + 15*time.Second,
+		},
+		{
+			desc:              "whitespace-only arrival",
+			row:               "stop_id,trip_id, ,13:14:15,50",
+			expectedArrival:   13*time.Hour + 14*time.Minute + 15*time.Second,
+			expectedDeparture: 13*time.Hour + 14*time.Minute + 15*time.Second,
+		},
+		{
+			desc:              "whitespace-only departure",
+			row:               "stop_id,trip_id,04:05:06, ,50",
+			expectedArrival:   4*time.Hour + 5*time.Minute + 6*time.Second,
+			expectedDeparture: 4*time.Hour + 5*time.Minute + 6*time.Second,
+		},
+		{
+			desc:              "colons-only arrival",
+			row:               "stop_id,trip_id,::,13:14:15,50",
+			expectedArrival:   13*time.Hour + 14*time.Minute + 15*time.Second,
+			expectedDeparture: 13*time.Hour + 14*time.Minute + 15*time.Second,
+		},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			content := newZipBuilderWithDefaults().add("stop_times.txt", header, tc.row).build()
+
+			static, err := ParseStatic(content, ParseStaticOptions{})
+			if err != nil {
+				t.Fatalf("ParseStatic() got error %v, want nil", err)
+			}
+			if len(static.Trips) != 1 || len(static.Trips[0].StopTimes) != 1 {
+				t.Fatalf("got %d trips, want exactly 1 trip holding exactly 1 stop time", len(static.Trips))
+			}
+
+			stopTime := static.Trips[0].StopTimes[0]
+			if stopTime.ArrivalTime != tc.expectedArrival {
+				t.Errorf("ArrivalTime = %v, want %v", stopTime.ArrivalTime, tc.expectedArrival)
+			}
+			if stopTime.DepartureTime != tc.expectedDeparture {
+				t.Errorf("DepartureTime = %v, want %v", stopTime.DepartureTime, tc.expectedDeparture)
+			}
+		})
+	}
+}

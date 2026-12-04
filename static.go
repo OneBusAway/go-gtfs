@@ -2190,9 +2190,11 @@ func parseGtfsTimeToDuration(s string) (time.Duration, bool) {
 	}
 	var pieces [3]int
 	var i int
+	sawDigit := false
 	for _, c := range s {
 		if '0' <= c && c <= '9' {
 			pieces[i] = 10*pieces[i] + int(c-'0')
+			sawDigit = true
 		} else if c == ':' {
 			i++
 			if i > 2 {
@@ -2203,6 +2205,11 @@ func parseGtfsTimeToDuration(s string) (time.Duration, bool) {
 		} else {
 			return 0, false
 		}
+	}
+	// A cell of only spaces or colons holds no time; treat it like an
+	// empty cell rather than as midnight.
+	if !sawDigit {
+		return 0, false
 	}
 	hours := pieces[0]
 	minutes := pieces[1]
