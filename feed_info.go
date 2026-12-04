@@ -1,6 +1,7 @@
 package gtfs
 
 import (
+	"strings"
 	"time"
 
 	"github.com/OneBusAway/go-gtfs/csv"
@@ -48,7 +49,7 @@ func parseFeedInfo(csv *csv.File, timezone *time.Location) (*FeedInfo, []warning
 	var info *FeedInfo
 	var w []warnings.StaticWarning
 	parseDate := func(column, raw string) *time.Time {
-		if raw == "" {
+		if strings.TrimSpace(raw) == "" {
 			return nil
 		}
 		date, err := parseTime(raw, timezone)
