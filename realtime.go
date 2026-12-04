@@ -576,6 +576,9 @@ func parseStartTime(startTime *string) (bool, time.Duration) {
 	h, _ := strconv.Atoi(startTimeMatch[1])
 	m, _ := strconv.Atoi(startTimeMatch[2])
 	s, _ := strconv.Atoi(startTimeMatch[3])
+	if m > 59 || s > 59 {
+		return false, 0
+	}
 	return true, time.Duration((h*60+m)*60+s) * time.Second
 }
 
@@ -590,7 +593,11 @@ func parseStartDate(startDate *string, timezone *time.Location) (bool, time.Time
 	y, _ := strconv.Atoi(startDateMatch[1])
 	m, _ := strconv.Atoi(startDateMatch[2])
 	d, _ := strconv.Atoi(startDateMatch[3])
-	return true, time.Date(y, time.Month(m), d, 0, 0, 0, 0, timezone)
+	date := time.Date(y, time.Month(m), d, 0, 0, 0, 0, timezone)
+	if date.Year() != y || int(date.Month()) != m || date.Day() != d {
+		return false, time.Time{}
+	}
+	return true, date
 }
 
 func parseVehicleDescriptor(vehicleDesc *gtfsrt.VehicleDescriptor) *VehicleID {
