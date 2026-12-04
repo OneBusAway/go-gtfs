@@ -81,6 +81,28 @@ func TestParseFeedInfo(t *testing.T) {
 			want: &FeedInfo{PublisherName: "Metro", PublisherUrl: "https://example.com", Language: "en"},
 		},
 		{
+			desc: "padded dates are parsed",
+			lines: []string{
+				fullHeader,
+				"Metro,https://example.com,en,, 20261011 , 20270227 ,,,",
+			},
+			want: &FeedInfo{
+				PublisherName: "Metro",
+				PublisherUrl:  "https://example.com",
+				Language:      "en",
+				StartDate:     ptr(time.Date(2026, 10, 11, 0, 0, 0, 0, la)),
+				EndDate:       ptr(time.Date(2027, 2, 27, 0, 0, 0, 0, la)),
+			},
+		},
+		{
+			desc: "whitespace-only dates are nil",
+			lines: []string{
+				fullHeader,
+				"Metro,https://example.com,en,,   ,\t,,,",
+			},
+			want: &FeedInfo{PublisherName: "Metro", PublisherUrl: "https://example.com", Language: "en"},
+		},
+		{
 			desc: "invalid dates are nil with a warning",
 			lines: []string{
 				fullHeader,
