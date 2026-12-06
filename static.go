@@ -1695,6 +1695,8 @@ func (refs stopTimeReferences) resolveBookingRule(column, id string) (*BookingRu
 // combination, including an end before the start, returns the reason the row
 // must be skipped. A zero-length window (start == end) is allowed.
 func parsePickupDropOffWindow(startRaw, endRaw string) (start, end *time.Duration, reason string) {
+	startRaw = strings.TrimSpace(startRaw)
+	endRaw = strings.TrimSpace(endRaw)
 	if startRaw == "" && endRaw == "" {
 		return nil, nil, ""
 	}
@@ -1715,6 +1717,8 @@ func parsePickupDropOffWindow(startRaw, endRaw string) (start, end *time.Duratio
 // checkWindowUsage applies the GTFS presence rules that tie windows to the
 // kind of place a row references and to arrival/departure times.
 func checkWindowUsage(windowed bool, place stopTimePlace, arrivalRaw, departureRaw string) string {
+	arrivalRaw = strings.TrimSpace(arrivalRaw)
+	departureRaw = strings.TrimSpace(departureRaw)
 	if windowed && (arrivalRaw != "" || departureRaw != "") {
 		return "arrival_time/departure_time are forbidden on a row with a pickup/drop-off window"
 	}
@@ -1847,6 +1851,7 @@ func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
 		r.warn(warnings.StopTimeInvalidReference{Reason: reason})
 		return ScheduledStopTime{}, false
 	}
+	// A window cell holding only spaces is empty: the row has no window.
 	startWindow, endWindow, reason := parsePickupDropOffWindow(r.startWindowColumn.Read(), r.endWindowColumn.Read())
 	if reason != "" {
 		r.warn(warnings.StopTimeInvalidWindow{Reason: reason})

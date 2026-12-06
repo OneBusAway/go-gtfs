@@ -196,8 +196,32 @@ func TestParseStatic_FlexStopTimeValidation(t *testing.T) {
 			wantWarning: warnings.StopTimeInvalidReference{Reason: `unknown location_group_id "group_x"`},
 		},
 		{
+			desc: "windowed zone record with whitespace-only arrival and departure",
+			row:  "trip_id,1,,zone_a,, , ,08:00:00,17:00:00,2,1,br_1,br_1,",
+			wantStopTimes: []ScheduledStopTime{{
+				StopSequence:      1,
+				PickupType:        PickupDropOffPolicy_PhoneAgency,
+				DropOffType:       PickupDropOffPolicy_No,
+				ContinuousPickup:  PickupDropOffPolicy_No,
+				ContinuousDropOff: PickupDropOffPolicy_No,
+				ExactTimes:        false,
+				Flex: &FlexStopTime{
+					Location:                 flexZoneA(),
+					StartPickupDropOffWindow: hhmm(8, 0),
+					EndPickupDropOffWindow:   hhmm(17, 0),
+					PickupBookingRule:        flexBookingRule1(),
+					DropOffBookingRule:       flexBookingRule1(),
+				},
+			}},
+		},
+		{
 			desc:        "only start window",
 			row:         "trip_id,1,,zone_a,,,,08:00:00,,2,1,,,",
+			wantWarning: warnings.StopTimeInvalidWindow{Reason: "start_pickup_drop_off_window and end_pickup_drop_off_window must be set together"},
+		},
+		{
+			desc:        "only end window with whitespace-only start",
+			row:         "trip_id,1,,zone_a,,,, ,17:00:00,2,1,,,",
 			wantWarning: warnings.StopTimeInvalidWindow{Reason: "start_pickup_drop_off_window and end_pickup_drop_off_window must be set together"},
 		},
 		{
@@ -234,6 +258,11 @@ func TestParseStatic_FlexStopTimeValidation(t *testing.T) {
 		{
 			desc:        "location without windows",
 			row:         "trip_id,1,,zone_a,,,,,,2,1,,,",
+			wantWarning: warnings.StopTimeInvalidWindow{Reason: "location_id and location_group_id rows require start/end_pickup_drop_off_window"},
+		},
+		{
+			desc:        "location with whitespace-only windows",
+			row:         "trip_id,1,,zone_a,,,, , ,2,1,,,",
 			wantWarning: warnings.StopTimeInvalidWindow{Reason: "location_id and location_group_id rows require start/end_pickup_drop_off_window"},
 		},
 		{

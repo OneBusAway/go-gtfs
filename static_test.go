@@ -3285,3 +3285,46 @@ func TestParseStatic_BlankTimeTakesOtherTime(t *testing.T) {
 		})
 	}
 }
+
+func TestParseStatic_BlankWindowCellsMeanNoWindow(t *testing.T) {
+	content := newZipBuilderWithDefaults().add(
+		"stops.txt",
+		"stop_id",
+		"s1",
+		"s2",
+	).add(
+		"stop_times.txt",
+		"trip_id,stop_id,stop_sequence,arrival_time,departure_time,start_pickup_drop_off_window,end_pickup_drop_off_window",
+		"trip_id,s1,1, ,08:00:00, , ",
+		"trip_id,s2,2,08:10:00, , , ",
+	).build()
+
+	want := [][2]time.Duration{
+		{8 * time.Hour, 8 * time.Hour},
+		{8*time.Hour + 10*time.Minute, 8*time.Hour + 10*time.Minute},
+	}
+	check := func(name string, static *Static) {
+		t.Helper()
+		if len(static.Warnings) != 0 {
+			t.Errorf("%s: got warnings %v, want none", name, static.Warnings)
+		}
+		stopTimes := static.Trips[0].StopTimes
+		if len(stopTimes) != len(want) {
+			t.Fatalf("%s: got %d stop times, want %d", name, len(stopTimes), len(want))
+		}
+		for i, st := range stopTimes {
+			if got := [2]time.Duration{st.ArrivalTime, st.DepartureTime}; got != want[i] {
+				t.Errorf("%s: stop time %d: got arrival/departure %v, want %v", name, i, got, want[i])
+			}
+			if st.IsWindowed() {
+				t.Errorf("%s: stop time %d: blank window cells made it windowed", name, i)
+			}
+		}
+	}
+	static, err := ParseStatic(content, ParseStaticOptions{})
+	if err != nil {
+		t.Fatalf("ParseStatic() got error %v, want nil", err)
+	}
+	check("ParseStatic", static)
+	check("ParseStaticStream", streamedStatic(t, content, ParseStaticOptions{}))
+}
