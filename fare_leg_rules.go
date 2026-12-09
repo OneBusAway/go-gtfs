@@ -115,17 +115,18 @@ func parseTimeframes(csv *csv.File, serviceIdToService map[string]*Service) (tim
 // must both be set or both be empty, in which case they are 0 and 24h. A
 // non-empty reason means the row must be skipped.
 func parseTimeframeTimes(rawStart, rawEnd string) (start, end time.Duration, reason string) {
-	if rawStart == "" && rawEnd == "" {
+	trimmedStart, trimmedEnd := strings.TrimSpace(rawStart), strings.TrimSpace(rawEnd)
+	if trimmedStart == "" && trimmedEnd == "" {
 		return 0, 24 * time.Hour, ""
 	}
-	if rawStart == "" || rawEnd == "" {
+	if trimmedStart == "" || trimmedEnd == "" {
 		return 0, 0, "start_time and end_time must both be set or both be empty"
 	}
-	start, ok := parseTimeframeTime(rawStart)
+	start, ok := parseTimeframeTime(trimmedStart)
 	if !ok {
 		return 0, 0, fmt.Sprintf("invalid start_time %q", rawStart)
 	}
-	end, ok = parseTimeframeTime(rawEnd)
+	end, ok = parseTimeframeTime(trimmedEnd)
 	if !ok {
 		return 0, 0, fmt.Sprintf("invalid end_time %q", rawEnd)
 	}
@@ -134,13 +135,16 @@ func parseTimeframeTimes(rawStart, rawEnd string) (start, end time.Duration, rea
 
 // parseTimeframeTime reads an H:MM:SS or HH:MM:SS time no later than
 // 24:00:00, which GTFS requires here. parseGtfsTimeToDuration alone also
-// accepts "7", "07:00", "07:99:00", blank text and overflowing hours.
+// accepts "7", "07:00", "07:99:00", blank text, interior spaces and
+// overflowing hours.
 func parseTimeframeTime(raw string) (time.Duration, bool) {
-	parts := strings.Split(strings.TrimSpace(raw), ":")
-	if len(parts) != 3 || len(parts[0]) < 1 || len(parts[0]) > 2 || len(parts[1]) != 2 || len(parts[2]) != 2 {
+	trimmed := strings.TrimSpace(raw)
+	parts := strings.Split(trimmed, ":")
+	if len(parts) != 3 || len(parts[0]) < 1 || len(parts[0]) > 2 || len(parts[1]) != 2 || len(parts[2]) != 2 ||
+		!allDigits(parts[0]) || !allDigits(parts[1]) || !allDigits(parts[2]) {
 		return 0, false
 	}
-	d, ok := parseGtfsTimeToDuration(raw)
+	d, ok := parseGtfsTimeToDuration(trimmed)
 	if !ok || d > 24*time.Hour || parts[1] > "59" || parts[2] > "59" {
 		return 0, false
 	}
