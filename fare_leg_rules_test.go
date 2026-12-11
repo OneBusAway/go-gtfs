@@ -38,8 +38,18 @@ func TestParseTimeframes(t *testing.T) {
 			want:  []string{"peak 7h0m0s-9h30m0s service_id", "peak 16h0m0s-24h0m0s service_id", "allday 0s-24h0m0s service_id"},
 		},
 		{
+			desc:  "padded and whitespace-only times",
+			lines: []string{header, "peak, 7:00:00 , 09:30:00 ,service_id", "allday, ,\t,service_id"},
+			want:  []string{"peak 7h0m0s-9h30m0s service_id", "allday 0s-24h0m0s service_id"},
+		},
+		{
 			desc:         "only start_time",
 			lines:        []string{header, "peak,07:00:00,,service_id"},
+			wantWarnings: []warnings.StaticWarningKind{warnings.TimeframeInvalid{TimeframeGroupID: "peak", Reason: "start_time and end_time must both be set or both be empty"}},
+		},
+		{
+			desc:         "only start_time with whitespace end_time",
+			lines:        []string{header, "peak,07:00:00,   ,service_id"},
 			wantWarnings: []warnings.StaticWarningKind{warnings.TimeframeInvalid{TimeframeGroupID: "peak", Reason: "start_time and end_time must both be set or both be empty"}},
 		},
 		{
@@ -51,6 +61,11 @@ func TestParseTimeframes(t *testing.T) {
 			desc:         "unparsable time",
 			lines:        []string{header, "peak,7am,09:00:00,service_id"},
 			wantWarnings: []warnings.StaticWarningKind{warnings.TimeframeInvalid{TimeframeGroupID: "peak", Reason: `invalid start_time "7am"`}},
+		},
+		{
+			desc:         "space inside time field",
+			lines:        []string{header, "peak,07: 5:00,09:00:00,service_id"},
+			wantWarnings: []warnings.StaticWarningKind{warnings.TimeframeInvalid{TimeframeGroupID: "peak", Reason: `invalid start_time "07: 5:00"`}},
 		},
 		{
 			desc:         "minutes out of range",
