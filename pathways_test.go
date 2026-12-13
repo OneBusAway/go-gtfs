@@ -191,6 +191,13 @@ func TestParsePathways(t *testing.T) {
 			},
 		},
 		{
+			desc:     "whitespace-only optional numeric values are treated as unset",
+			pathways: []string{fullHeader, "W,E,N,1,0, ,  ,\t,   , \t ,,"},
+			wantSummary: []string{
+				`W E->N WALKWAY`,
+			},
+		},
+		{
 			desc:         "missing required column",
 			pathways:     []string{"pathway_id,from_stop_id,to_stop_id,pathway_mode", "W,E,N,1"},
 			wantWarnings: []warnings.StaticWarningKind{warnings.MissingColumns{Columns: []string{"is_bidirectional"}}},
