@@ -181,10 +181,13 @@ func parsePathways(csv *csv.File, stopIdToStop map[string]*Stop) ([]Pathway, []w
 	// Each optional number is read as unset, with a warning, when it does
 	// not parse or is out of the range GTFS gives for it.
 	checked := func(id, column, raw string, valid bool) bool {
-		if raw != "" && !valid {
+		if strings.TrimSpace(raw) == "" {
+			return false
+		}
+		if !valid {
 			w = append(w, warnings.NewStaticWarning(csv, warnings.PathwayInvalidValue{PathwayID: id, Column: column, Value: raw}))
 		}
-		return raw != "" && valid
+		return valid
 	}
 	// A nil inRange accepts any value.
 	optionalFloat := func(id, column, raw string, inRange func(float64) bool) *float64 {
