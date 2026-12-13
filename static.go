@@ -1104,8 +1104,8 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 			TtsName:            ttsNameColumn.Read(),
 			Description:        descriptionColumn.Read(),
 			ZoneId:             zoneIdColumn.Read(),
-			Longitude:          parseFloat64(longitudeColumn.Read()),
-			Latitude:           parseFloat64(latitudeColumn.Read()),
+			Longitude:          parseFiniteFloat64(longitudeColumn.Read()),
+			Latitude:           parseFiniteFloat64(latitudeColumn.Read()),
 			Url:                urlColumn.Read(),
 			Type:               stopType,
 			Timezone:           timezoneColumn.Read(),
@@ -1575,8 +1575,8 @@ func parseScheduledTrips(csv *csv.File, routeIdToRoute map[string]*Route, servic
 			WheelchairAccessible: parseWheelchairBoarding(wheelchairAccessibleColumn.Read()),
 			BikesAllowed:         parseBikesAllowed(bikesAllowedColumn.ReadOr("")),
 			CarsAllowed:          parseCarsAllowed(carsAllowedColumn.ReadOr("")),
-			SafeDurationFactor:   parseFloat64(safeDurationFactorColumn.Read()),
-			SafeDurationOffset:   parseFloat64(safeDurationOffsetColumn.Read()),
+			SafeDurationFactor:   parseFiniteFloat64(safeDurationFactorColumn.Read()),
+			SafeDurationOffset:   parseFiniteFloat64(safeDurationOffsetColumn.Read()),
 		}
 
 		shapeIDOrNil := shapeIDColumn.Read()
@@ -1876,7 +1876,8 @@ func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
 	}
 
 	arrival, departure := parseArrivalDeparture(arrivalRaw, departureRaw)
-	if r.shapeDistanceTraveledColumn.Read() != "" {
+	shapeDistTraveled := parseFiniteFloat64(r.shapeDistanceTraveledColumn.Read())
+	if shapeDistTraveled != nil {
 		r.hasShapeDistances = true
 	}
 	stopTime := ScheduledStopTime{
@@ -1889,7 +1890,7 @@ func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
 		DropOffType:           parsePickupDropOffPolicyOrYes(r.dropOffTypeColumn.Read()),
 		ContinuousPickup:      parsePickupDropOffPolicy(r.continuousPickupColumn.ReadOr("")),
 		ContinuousDropOff:     parsePickupDropOffPolicy(r.continuousDropOffColumn.ReadOr("")),
-		ShapeDistanceTraveled: parseFloat64(r.shapeDistanceTraveledColumn.Read()),
+		ShapeDistanceTraveled: shapeDistTraveled,
 		// A windowed record has no exact time whatever timepoint says.
 		ExactTimes: !windowed && strings.TrimSpace(r.timepointColumn.ReadOr("1")) != "0",
 		Flex: newFlexStopTime(FlexStopTime{
@@ -1899,8 +1900,8 @@ func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
 			EndPickupDropOffWindow:   endWindow,
 			PickupBookingRule:        pickupRule,
 			DropOffBookingRule:       dropOffRule,
-			SafeDurationFactor:       parseFloat64(r.safeDurationFactorColumn.Read()),
-			SafeDurationOffset:       parseFloat64(r.safeDurationOffsetColumn.Read()),
+			SafeDurationFactor:       parseFiniteFloat64(r.safeDurationFactorColumn.Read()),
+			SafeDurationOffset:       parseFiniteFloat64(r.safeDurationOffsetColumn.Read()),
 		}),
 	}
 	return stopTime, true
@@ -2361,10 +2362,10 @@ func (r *shapeReader) eachRow(accept func(shapeID string, row ShapeRow) bool) {
 		rawShapePtLat := r.shapePtLatColumn.Read()
 		rawShapePtLon := r.shapePtLonColumn.Read()
 		rawShapePtSequence := r.shapePtSequenceColumn.Read()
-		shapePtLat := parseFloat64(rawShapePtLat)
-		shapePtLon := parseFloat64(rawShapePtLon)
+		shapePtLat := parseFiniteFloat64(rawShapePtLat)
+		shapePtLon := parseFiniteFloat64(rawShapePtLon)
 		shapePtSequence := parseInt32(rawShapePtSequence)
-		shapeDistTraveled := parseFloat64(r.shapeDistTraveledColumn.Read())
+		shapeDistTraveled := parseFiniteFloat64(r.shapeDistTraveledColumn.Read())
 
 		if missingKeys := r.file.MissingRowKeys(); len(missingKeys) > 0 {
 			log.Printf("Skipping shape because of missing keys %s", missingKeys)

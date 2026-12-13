@@ -3328,3 +3328,76 @@ func TestParseStatic_BlankWindowCellsMeanNoWindow(t *testing.T) {
 	check("ParseStatic", static)
 	check("ParseStaticStream", streamedStatic(t, content, ParseStaticOptions{}))
 }
+
+func TestParseStatic_RejectsNonFiniteFloats(t *testing.T) {
+	content := newZipBuilderWithDefaults().add(
+		"stops.txt",
+		"stop_id,stop_lat,stop_lon",
+		"s1,NaN,Inf",
+		"s2,47.6,-122.3",
+		"s3,-Inf,NaN",
+	).add(
+		"trips.txt",
+		"route_id,service_id,trip_id,shape_id,safe_duration_factor,safe_duration_offset",
+		"route_id,service_id,trip_id,sh1,NaN,Inf",
+	).add(
+		"shapes.txt",
+		"shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence,shape_dist_traveled",
+		"sh1,47.6,-122.3,1,0",
+		"sh1,NaN,-122.3,2,10",
+		"sh1,47.6,-Inf,3,20",
+		"sh1,47.7,-122.4,4,NaN",
+	).add(
+		"stop_times.txt",
+		"trip_id,stop_id,stop_sequence,arrival_time,departure_time,shape_dist_traveled,safe_duration_factor,safe_duration_offset",
+		"trip_id,s1,1,08:00:00,08:00:00,0,-Inf,NaN",
+		"trip_id,s2,2,,,NaN,,",
+		"trip_id,s3,3,08:10:00,08:10:00,100,,",
+	).build()
+
+	check := func(name string, static *Static) {
+		t.Helper()
+		f := func(v float64) *float64 { return &v }
+		stops := stopsByID(static.Stops)
+		if stops["s1"].Latitude != nil || stops["s1"].Longitude != nil {
+			t.Errorf("%s: s1 lat/lon = %v/%v, want nil/nil", name, stops["s1"].Latitude, stops["s1"].Longitude)
+		}
+		if stops["s3"].Latitude != nil || stops["s3"].Longitude != nil {
+			t.Errorf("%s: s3 lat/lon = %v/%v, want nil/nil", name, stops["s3"].Latitude, stops["s3"].Longitude)
+		}
+		wantShapes := []Shape{{
+			ID: "sh1",
+			Points: []ShapePoint{
+				{Latitude: 47.6, Longitude: -122.3, Distance: f(0)},
+				{Latitude: 47.7, Longitude: -122.4, Distance: nil},
+			},
+		}}
+		if diff := cmp.Diff(wantShapes, static.Shapes); diff != "" {
+			t.Errorf("%s: Shapes mismatch (-got +want):\n%s", name, diff)
+		}
+		trip := static.Trips[0]
+		if trip.SafeDurationFactor != nil || trip.SafeDurationOffset != nil {
+			t.Errorf("%s: trip SafeDuration = %v/%v, want nil/nil", name, trip.SafeDurationFactor, trip.SafeDurationOffset)
+		}
+		if len(trip.StopTimes) != 3 {
+			t.Fatalf("%s: got %d stop times, want 3", name, len(trip.StopTimes))
+		}
+		if trip.StopTimes[0].SafeDurationFactor() != nil || trip.StopTimes[0].SafeDurationOffset() != nil {
+			t.Errorf("%s: stop_time[0] SafeDuration = %v/%v, want nil/nil", name, trip.StopTimes[0].SafeDurationFactor(), trip.StopTimes[0].SafeDurationOffset())
+		}
+		if trip.StopTimes[1].ShapeDistanceTraveled != nil {
+			t.Errorf("%s: stop_time[1] ShapeDistanceTraveled = %v, want nil", name, trip.StopTimes[1].ShapeDistanceTraveled)
+		}
+		wantMid := 8*time.Hour + 5*time.Minute
+		if trip.StopTimes[1].ArrivalTime != wantMid || trip.StopTimes[1].DepartureTime != wantMid {
+			t.Errorf("%s: stop_time[1] times = %v/%v, want %v", name, trip.StopTimes[1].ArrivalTime, trip.StopTimes[1].DepartureTime, wantMid)
+		}
+	}
+
+	static, err := ParseStatic(content, ParseStaticOptions{})
+	if err != nil {
+		t.Fatalf("ParseStatic() got error %v, want nil", err)
+	}
+	check("ParseStatic", static)
+	check("ParseStaticStream", streamedStatic(t, content, ParseStaticOptions{}))
+}
