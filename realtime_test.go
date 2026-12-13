@@ -1262,3 +1262,35 @@ func TestRealtimeVehiclesAreSortedByID(t *testing.T) {
 		}
 	}
 }
+
+func TestRealtimeVehiclePositionTripWinsOverTripUpdates(t *testing.T) {
+	tripA := &gtfsrt.TripDescriptor{TripId: ptr("A")}
+	tripB := &gtfsrt.TripDescriptor{TripId: ptr("B")}
+	bus1 := &gtfsrt.VehicleDescriptor{Id: ptr("bus1")}
+	bus2 := &gtfsrt.VehicleDescriptor{Id: ptr("bus2")}
+	position := &gtfsrt.FeedEntity{Id: ptr("position"), Vehicle: &gtfsrt.VehiclePosition{Trip: tripA, Vehicle: bus1}}
+	laterTrip := &gtfsrt.FeedEntity{Id: ptr("later trip"), TripUpdate: &gtfsrt.TripUpdate{Trip: tripB, Vehicle: bus1}}
+	otherBus := &gtfsrt.FeedEntity{Id: ptr("other bus"), TripUpdate: &gtfsrt.TripUpdate{Trip: tripA, Vehicle: bus2}}
+
+	for _, tc := range []struct {
+		name     string
+		entities []*gtfsrt.FeedEntity
+	}{
+		{"position first", []*gtfsrt.FeedEntity{position, laterTrip, otherBus}},
+		{"position last", []*gtfsrt.FeedEntity{laterTrip, otherBus, position}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			header := &gtfsrt.FeedHeader{GtfsRealtimeVersion: ptr("2.0")}
+			realtime := testutil.MustParse(t, header, tc.entities, &gtfs.ParseRealtimeOptions{})
+			if got := realtime.Vehicles[0].GetTrip().ID.ID; got != "A" {
+				t.Errorf("bus1 trip = %q, want %q", got, "A")
+			}
+			if got := realtime.Trips[0].Vehicle.GetID().ID; got != "bus1" {
+				t.Errorf("trip A vehicle = %q, want %q", got, "bus1")
+			}
+			if got := realtime.Trips[1].Vehicle.GetID().ID; got != "bus1" {
+				t.Errorf("trip B vehicle = %q, want %q", got, "bus1")
+			}
+		})
+	}
+}
