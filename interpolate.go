@@ -1,6 +1,7 @@
 package gtfs
 
 import (
+	"math"
 	"time"
 )
 
@@ -114,7 +115,11 @@ func gapShapeDistances(gap []ScheduledStopTime) ([]float64, bool) {
 		if gap[i].ShapeDistanceTraveled == nil {
 			return nil, false
 		}
-		dists[i] = *gap[i].ShapeDistanceTraveled
+		d := *gap[i].ShapeDistanceTraveled
+		if math.IsNaN(d) || math.IsInf(d, 0) {
+			return nil, false
+		}
+		dists[i] = d
 	}
 	first, last := dists[0], dists[len(dists)-1]
 	for _, d := range dists[1 : len(dists)-1] {

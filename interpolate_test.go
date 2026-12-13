@@ -371,3 +371,28 @@ func TestInterpolateStopTimesByShapeDist_EqualBoundingTimes(t *testing.T) {
 		t.Errorf("got %v/%v, want 08:00:00", got[1].ArrivalTime, got[1].DepartureTime)
 	}
 }
+
+func TestInterpolateStopTimesByShapeDist_NonFiniteDistanceFallsBack(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	for _, tc := range []struct {
+		desc  string
+		dists [3]float64
+	}{
+		{desc: "NaN middle", dists: [3]float64{0, math.NaN(), 100}},
+		{desc: "NaN start", dists: [3]float64{math.NaN(), 50, 100}},
+		{desc: "+Inf end", dists: [3]float64{0, 50, math.Inf(1)}},
+		{desc: "-Inf start", dists: [3]float64{math.Inf(-1), 50, 100}},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			st := []ScheduledStopTime{
+				{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: f(tc.dists[0])},
+				{StopSequence: 2, ShapeDistanceTraveled: f(tc.dists[1])},
+				{StopSequence: 3, ArrivalTime: dur("08:20:00"), DepartureTime: dur("08:20:00"), ShapeDistanceTraveled: f(tc.dists[2])},
+			}
+			got := interpolateStopTimesByShapeDist(st)
+			if !almostEq(got[1].ArrivalTime, dur("08:10:00")) || !almostEq(got[1].DepartureTime, dur("08:10:00")) {
+				t.Errorf("got %v/%v, want 08:10:00 (even interpolation)", got[1].ArrivalTime, got[1].DepartureTime)
+			}
+		})
+	}
+}
