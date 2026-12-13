@@ -323,6 +323,9 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	vehiclesByID := map[VehicleID]*Vehicle{}
 	tripIDToVehicleID := map[TripID]VehicleID{}
 	vehicleIDToTripID := map[VehicleID]TripID{}
+	// Links set by a vehicle position, which a trip update must not replace.
+	tripHasPosition := map[TripID]bool{}
+	vehicleHasPositionTrip := map[VehicleID]bool{}
 	// Vehicles with no vehicle descriptor can't be keyed by ID, so they are
 	// kept as pointers and linked to their trip through tripIDToVehicleWithNoID.
 	vehiclesWithNoID := []*Vehicle{}
@@ -384,10 +387,16 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 		if trip != nil && vehicle != nil {
 			if vehicle.ID != nil {
-				// TODO: what if these already exist?
-				// Maybe we should also return a Diagnostics message
-				tripIDToVehicleID[trip.ID] = *vehicle.ID
-				vehicleIDToTripID[*vehicle.ID] = trip.ID
+				if vehicle.IsEntityInMessage || !tripHasPosition[trip.ID] {
+					tripIDToVehicleID[trip.ID] = *vehicle.ID
+				}
+				if vehicle.IsEntityInMessage || !vehicleHasPositionTrip[*vehicle.ID] {
+					vehicleIDToTripID[*vehicle.ID] = trip.ID
+				}
+				if vehicle.IsEntityInMessage {
+					tripHasPosition[trip.ID] = true
+					vehicleHasPositionTrip[*vehicle.ID] = true
+				}
 			} else {
 				// A trip update's vehicle descriptor with no fields set must not
 				// replace a vehicle position that was reported for the same trip.
