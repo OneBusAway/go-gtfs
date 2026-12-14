@@ -22,8 +22,8 @@ func almostEq(a, b time.Duration) bool {
 func TestInterpolateStopTimes_Normal(t *testing.T) {
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:05:00"), ExactTimes: true},
-		{StopSequence: 2, ArrivalTime: 0, DepartureTime: 0},
-		{StopSequence: 3, ArrivalTime: 0, DepartureTime: 0},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime},
+		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime},
 		{StopSequence: 4, ArrivalTime: dur("08:30:00"), DepartureTime: dur("08:35:00"), ExactTimes: true},
 	}
 	wantArr := []time.Duration{dur("08:00:00"), dur("08:10:00"), dur("08:20:00"), dur("08:30:00")}
@@ -46,17 +46,17 @@ func TestInterpolateStopTimes_Normal(t *testing.T) {
 
 func TestInterpolateStopTimes_MissingFirst(t *testing.T) {
 	st := []ScheduledStopTime{
-		{StopSequence: 1, ArrivalTime: 0, DepartureTime: 0},
-		{StopSequence: 2, ArrivalTime: 0, DepartureTime: 0},
+		{StopSequence: 1, ArrivalTime: missingTime, DepartureTime: missingTime},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime},
 		{StopSequence: 3, ArrivalTime: dur("08:30:00"), DepartureTime: dur("08:35:00")},
 	}
 	got := interpolateStopTimes(st)
-	// The first two should remain zero, last should be as input
-	if got[0].ArrivalTime != 0 || got[1].ArrivalTime != 0 {
-		t.Errorf("first missing: arrivals should remain zero, got: %v %v", got[0].ArrivalTime, got[1].ArrivalTime)
+	// The first two should remain missingTime, last should be as input
+	if got[0].ArrivalTime != missingTime || got[1].ArrivalTime != missingTime {
+		t.Errorf("first missing: arrivals should remain missingTime, got: %v %v", got[0].ArrivalTime, got[1].ArrivalTime)
 	}
-	if got[0].DepartureTime != 0 || got[1].DepartureTime != 0 {
-		t.Errorf("first missing: departures should remain zero, got: %v %v", got[0].DepartureTime, got[1].DepartureTime)
+	if got[0].DepartureTime != missingTime || got[1].DepartureTime != missingTime {
+		t.Errorf("first missing: departures should remain missingTime, got: %v %v", got[0].DepartureTime, got[1].DepartureTime)
 	}
 	if !almostEq(got[2].ArrivalTime, dur("08:30:00")) {
 		t.Errorf("first missing: last arrival wrong, got %v", got[2].ArrivalTime)
@@ -69,22 +69,22 @@ func TestInterpolateStopTimes_MissingFirst(t *testing.T) {
 func TestInterpolateStopTimes_MissingLast(t *testing.T) {
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:05:00")},
-		{StopSequence: 2, ArrivalTime: 0, DepartureTime: 0},
-		{StopSequence: 3, ArrivalTime: 0, DepartureTime: 0},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime},
+		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime},
 	}
 	got := interpolateStopTimes(st)
-	// The first should be as input, the last two should remain zero
+	// The first should be as input, the last two should remain missingTime
 	if !almostEq(got[0].ArrivalTime, dur("08:00:00")) {
 		t.Errorf("last missing: first arrival wrong, got %v", got[0].ArrivalTime)
 	}
 	if !almostEq(got[0].DepartureTime, dur("08:05:00")) {
 		t.Errorf("last missing: first depart wrong, got %v", got[0].DepartureTime)
 	}
-	if got[1].ArrivalTime != 0 || got[2].ArrivalTime != 0 {
-		t.Errorf("last missing: arrivals should remain zero, got: %v %v", got[1].ArrivalTime, got[2].ArrivalTime)
+	if got[1].ArrivalTime != missingTime || got[2].ArrivalTime != missingTime {
+		t.Errorf("last missing: arrivals should remain missingTime, got: %v %v", got[1].ArrivalTime, got[2].ArrivalTime)
 	}
-	if got[1].DepartureTime != 0 || got[2].DepartureTime != 0 {
-		t.Errorf("last missing: departures should remain zero, got: %v %v", got[1].DepartureTime, got[2].DepartureTime)
+	if got[1].DepartureTime != missingTime || got[2].DepartureTime != missingTime {
+		t.Errorf("last missing: departures should remain missingTime, got: %v %v", got[1].DepartureTime, got[2].DepartureTime)
 	}
 }
 
@@ -93,8 +93,8 @@ func TestInterpolateStopTimes_EqualBoundingTimes(t *testing.T) {
 	// stops between them are at that same time, not left untimed.
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00")},
-		{StopSequence: 2},
-		{StopSequence: 3},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime},
+		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime},
 		{StopSequence: 4, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00")},
 	}
 	got := interpolateStopTimes(st)
@@ -110,8 +110,8 @@ func TestInterpolateStopTimes_EqualBoundingTimes(t *testing.T) {
 func TestInterpolateStopTimesByShapeDist_Normal(t *testing.T) {
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:05:00"), ShapeDistanceTraveled: ptr(0.0), ExactTimes: true},
-		{StopSequence: 2, ArrivalTime: 0, DepartureTime: 0, ShapeDistanceTraveled: ptr(3.5)},
-		{StopSequence: 3, ArrivalTime: 0, DepartureTime: 0, ShapeDistanceTraveled: ptr(7.0)},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(3.5)},
+		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(7.0)},
 		{StopSequence: 4, ArrivalTime: dur("08:30:00"), DepartureTime: dur("08:35:00"), ShapeDistanceTraveled: ptr(10.5), ExactTimes: true},
 	}
 	wantArr := []time.Duration{dur("08:00:00"), dur("08:10:00"), dur("08:20:00"), dur("08:30:00")}
@@ -134,17 +134,17 @@ func TestInterpolateStopTimesByShapeDist_Normal(t *testing.T) {
 
 func TestInterpolateStopTimesByShapeDist_MissingFirst(t *testing.T) {
 	st := []ScheduledStopTime{
-		{StopSequence: 1, ArrivalTime: 0, DepartureTime: 0, ShapeDistanceTraveled: ptr(0.0)},
-		{StopSequence: 2, ArrivalTime: 0, DepartureTime: 0, ShapeDistanceTraveled: ptr(3.5)},
+		{StopSequence: 1, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(0.0)},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(3.5)},
 		{StopSequence: 3, ArrivalTime: dur("08:30:00"), DepartureTime: dur("08:35:00"), ShapeDistanceTraveled: ptr(10.5)},
 	}
 	got := interpolateStopTimesByShapeDist(st)
-	// The first two should remain zero, last should be as input
-	if got[0].ArrivalTime != 0 || got[1].ArrivalTime != 0 {
-		t.Errorf("shape first missing: arrivals should remain zero, got: %v %v", got[0].ArrivalTime, got[1].ArrivalTime)
+	// The first two should remain missingTime, last should be as input
+	if got[0].ArrivalTime != missingTime || got[1].ArrivalTime != missingTime {
+		t.Errorf("shape first missing: arrivals should remain missingTime, got: %v %v", got[0].ArrivalTime, got[1].ArrivalTime)
 	}
-	if got[0].DepartureTime != 0 || got[1].DepartureTime != 0 {
-		t.Errorf("shape first missing: departures should remain zero, got: %v %v", got[0].DepartureTime, got[1].DepartureTime)
+	if got[0].DepartureTime != missingTime || got[1].DepartureTime != missingTime {
+		t.Errorf("shape first missing: departures should remain missingTime, got: %v %v", got[0].DepartureTime, got[1].DepartureTime)
 	}
 	if !almostEq(got[2].ArrivalTime, dur("08:30:00")) {
 		t.Errorf("shape first missing: last arrival wrong, got %v", got[2].ArrivalTime)
@@ -157,30 +157,30 @@ func TestInterpolateStopTimesByShapeDist_MissingFirst(t *testing.T) {
 func TestInterpolateStopTimesByShapeDist_MissingLast(t *testing.T) {
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:05:00"), ShapeDistanceTraveled: ptr(0.0)},
-		{StopSequence: 2, ArrivalTime: 0, DepartureTime: 0, ShapeDistanceTraveled: ptr(3.5)},
-		{StopSequence: 3, ArrivalTime: 0, DepartureTime: 0, ShapeDistanceTraveled: ptr(10.5)},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(3.5)},
+		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(10.5)},
 	}
 	got := interpolateStopTimesByShapeDist(st)
-	// The first should be as input, the last two should remain zero
+	// The first should be as input, the last two should remain missingTime
 	if !almostEq(got[0].ArrivalTime, dur("08:00:00")) {
 		t.Errorf("shape last missing: first arrival wrong, got %v", got[0].ArrivalTime)
 	}
 	if !almostEq(got[0].DepartureTime, dur("08:05:00")) {
 		t.Errorf("shape last missing: first depart wrong, got %v", got[0].DepartureTime)
 	}
-	if got[1].ArrivalTime != 0 || got[2].ArrivalTime != 0 {
-		t.Errorf("shape last missing: arrivals should remain zero, got: %v %v", got[1].ArrivalTime, got[2].ArrivalTime)
+	if got[1].ArrivalTime != missingTime || got[2].ArrivalTime != missingTime {
+		t.Errorf("shape last missing: arrivals should remain missingTime, got: %v %v", got[1].ArrivalTime, got[2].ArrivalTime)
 	}
-	if got[1].DepartureTime != 0 || got[2].DepartureTime != 0 {
-		t.Errorf("shape last missing: departures should remain zero, got: %v %v", got[1].DepartureTime, got[2].DepartureTime)
+	if got[1].DepartureTime != missingTime || got[2].DepartureTime != missingTime {
+		t.Errorf("shape last missing: departures should remain missingTime, got: %v %v", got[1].DepartureTime, got[2].DepartureTime)
 	}
 }
 
 func TestInterpolateStopTimesByShapeDist_NilDistanceFallsBackToEven(t *testing.T) {
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: ptr(0.0), ExactTimes: true},
-		{StopSequence: 2},
-		{StopSequence: 3, ShapeDistanceTraveled: ptr(9.0)},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime},
+		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(9.0)},
 		{StopSequence: 4, ArrivalTime: dur("08:30:00"), DepartureTime: dur("08:30:00"), ShapeDistanceTraveled: ptr(10.0), ExactTimes: true},
 	}
 	wantArr := []time.Duration{dur("08:00:00"), dur("08:10:00"), dur("08:20:00"), dur("08:30:00")}
@@ -199,7 +199,7 @@ func TestInterpolateStopTimesByShapeDist_NilDistanceFallsBackToEven(t *testing.T
 func TestInterpolateStopTimesByShapeDist_NilEndpointDistanceFallsBackToEven(t *testing.T) {
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00")},
-		{StopSequence: 2, ShapeDistanceTraveled: ptr(9.0)},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(9.0)},
 		{StopSequence: 3, ArrivalTime: dur("08:20:00"), DepartureTime: dur("08:20:00"), ShapeDistanceTraveled: ptr(10.0)},
 	}
 	got := interpolateStopTimesByShapeDist(st)
@@ -238,7 +238,7 @@ func TestInterpolateTimedStopTimes_SkipsWindowedRecords(t *testing.T) {
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ExactTimes: true},
 		{StopSequence: 2, Flex: &FlexStopTime{StartPickupDropOffWindow: &window, EndPickupDropOffWindow: &window}},
-		{StopSequence: 3},
+		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime},
 		{StopSequence: 4, Flex: &FlexStopTime{StartPickupDropOffWindow: &window, EndPickupDropOffWindow: &window}},
 		{StopSequence: 5, ArrivalTime: dur("08:40:00"), DepartureTime: dur("08:40:00"), ExactTimes: true},
 	}
@@ -272,7 +272,7 @@ func TestInterpolateTimedStopTimes_ByShapeDistanceIgnoresWindowedRecordWithoutDi
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: ptr(0.0)},
 		{StopSequence: 2, Flex: &FlexStopTime{StartPickupDropOffWindow: &window, EndPickupDropOffWindow: &window}},
-		{StopSequence: 3, ShapeDistanceTraveled: ptr(7.5)},
+		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(7.5)},
 		{StopSequence: 4, ArrivalTime: dur("08:40:00"), DepartureTime: dur("08:40:00"), ShapeDistanceTraveled: ptr(10.0)},
 	}
 	got := interpolateTimedStopTimes(st, true)
@@ -306,8 +306,8 @@ func TestInterpolateTimedStopTimes_AllTimedMatchesInterpolator(t *testing.T) {
 	newTrip := func() []ScheduledStopTime {
 		return []ScheduledStopTime{
 			{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: ptr(0.0)},
-			{StopSequence: 2, ShapeDistanceTraveled: ptr(2.5)},
-			{StopSequence: 3, ShapeDistanceTraveled: ptr(5.0)},
+			{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(2.5)},
+			{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(5.0)},
 			{StopSequence: 4, ArrivalTime: dur("08:40:00"), DepartureTime: dur("08:40:00"), ShapeDistanceTraveled: ptr(10.0)},
 		}
 	}
@@ -331,8 +331,8 @@ func TestInterpolateTimedStopTimes_AllTimedMatchesInterpolator(t *testing.T) {
 func TestInterpolateTimedStopTimes_AllTimedDoesNotAllocate(t *testing.T) {
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00")},
-		{StopSequence: 2},
-		{StopSequence: 3},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime},
+		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime},
 		{StopSequence: 4, ArrivalTime: dur("08:40:00"), DepartureTime: dur("08:40:00")},
 	}
 	// interpolateStopTimes works in place; partitioning an all-timed trip
@@ -350,7 +350,7 @@ func TestInterpolateStopTimesByShapeDist_OutOfRangeDistanceFallsBackToEven(t *te
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: f(0)},
 		// A distance past the end bound would put this stop after 08:20.
-		{StopSequence: 2, ShapeDistanceTraveled: f(300)},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: f(300)},
 		{StopSequence: 3, ArrivalTime: dur("08:20:00"), DepartureTime: dur("08:20:00"), ShapeDistanceTraveled: f(100)},
 	}
 	got := interpolateStopTimesByShapeDist(st)
@@ -363,7 +363,7 @@ func TestInterpolateStopTimesByShapeDist_EqualBoundingTimes(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	st := []ScheduledStopTime{
 		{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: f(0)},
-		{StopSequence: 2, ShapeDistanceTraveled: f(40)},
+		{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: f(40)},
 		{StopSequence: 3, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: f(100)},
 	}
 	got := interpolateStopTimesByShapeDist(st)
@@ -386,7 +386,7 @@ func TestInterpolateStopTimesByShapeDist_NonFiniteDistanceFallsBack(t *testing.T
 		t.Run(tc.desc, func(t *testing.T) {
 			st := []ScheduledStopTime{
 				{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: f(tc.dists[0])},
-				{StopSequence: 2, ShapeDistanceTraveled: f(tc.dists[1])},
+				{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: f(tc.dists[1])},
 				{StopSequence: 3, ArrivalTime: dur("08:20:00"), DepartureTime: dur("08:20:00"), ShapeDistanceTraveled: f(tc.dists[2])},
 			}
 			got := interpolateStopTimesByShapeDist(st)

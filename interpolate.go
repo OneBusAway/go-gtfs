@@ -5,6 +5,10 @@ import (
 	"time"
 )
 
+// missingTime marks a stop time with neither arrival nor departure time so
+// interpolation can distinguish an untimed stop from a 00:00:00 timepoint.
+const missingTime = time.Duration(-1)
+
 // interpolateStopTimes fills missing arrival or departure times evenly. It
 // modifies times in place and returns it, or nil when times is empty.
 func interpolateStopTimes(times []ScheduledStopTime) []ScheduledStopTime {
@@ -20,7 +24,7 @@ func interpolateStopTimes(times []ScheduledStopTime) []ScheduledStopTime {
 		i := 0
 		for i < n {
 			// Find the next known time
-			if getTime(&result[i], tType) == 0 {
+			if getTime(&result[i], tType) == missingTime {
 				// Start of missing segment
 				startIdx := i - 1
 				startTime := time.Duration(0)
@@ -29,7 +33,7 @@ func interpolateStopTimes(times []ScheduledStopTime) []ScheduledStopTime {
 				}
 				// Find end of missing segment
 				endIdx := i
-				for endIdx < n && getTime(&result[endIdx], tType) == 0 {
+				for endIdx < n && getTime(&result[endIdx], tType) == missingTime {
 					endIdx++
 				}
 				endTime := time.Duration(0)
@@ -67,13 +71,13 @@ func interpolateStopTimesByShapeDist(times []ScheduledStopTime) []ScheduledStopT
 	for tType := 0; tType < 2; tType++ {
 		i := 0
 		for i < n {
-			if getTime(&result[i], tType) != 0 {
+			if getTime(&result[i], tType) != missingTime {
 				i++
 				continue
 			}
 			startIdx := i - 1
 			endIdx := i
-			for endIdx < n && getTime(&result[endIdx], tType) == 0 {
+			for endIdx < n && getTime(&result[endIdx], tType) == missingTime {
 				endIdx++
 			}
 			intervals := endIdx - startIdx
