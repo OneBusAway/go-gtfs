@@ -1294,3 +1294,32 @@ func TestRealtimeVehiclePositionTripWinsOverTripUpdates(t *testing.T) {
 		})
 	}
 }
+
+func TestRealtimeAlertTripRoutesPreserveFeedOrder(t *testing.T) {
+	alert := buildBaseRtAlert()
+	alert.InformedEntity = []*gtfsrt.EntitySelector{
+		{Trip: &gtfsrt.TripDescriptor{RouteId: ptr("route-c")}},
+		{Trip: &gtfsrt.TripDescriptor{RouteId: ptr("route-a"), DirectionId: parseDirectionID_GTFSRealtimeRaw(gtfs.DirectionID_True)}},
+		{Trip: &gtfsrt.TripDescriptor{RouteId: ptr("route-b"), DirectionId: parseDirectionID_GTFSRealtimeRaw(gtfs.DirectionID_False)}},
+	}
+	in := []*gtfsrt.FeedEntity{{Id: ptr("alert-1"), Alert: alert}}
+	header := &gtfsrt.FeedHeader{
+		GtfsRealtimeVersion: ptr("2.0"),
+		Timestamp:           ptr(uint64(createTime.Unix())),
+	}
+	want := []string{"route-c", "route-a", "route-b"}
+
+	// Map iteration order varies between runs, so parse repeatedly.
+	for range 20 {
+		got := testutil.MustParse(t, header, in, &gtfs.ParseRealtimeOptions{})
+		var gotRoutes []string
+		for _, entity := range got.Alerts[0].InformedEntities {
+			if entity.RouteID != nil {
+				gotRoutes = append(gotRoutes, *entity.RouteID)
+			}
+		}
+		if diff := cmp.Diff(want, gotRoutes); diff != "" {
+			t.Fatalf("alert informed route IDs got != want, diff=%s", diff)
+		}
+	}
+}
