@@ -3401,3 +3401,69 @@ func TestParseStatic_RejectsNonFiniteFloats(t *testing.T) {
 	check("ParseStatic", static)
 	check("ParseStaticStream", streamedStatic(t, content, ParseStaticOptions{}))
 }
+
+func TestParseStatic_InterpolatesMidnightTimepoint(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		stopTimes string
+		wantMid   time.Duration
+	}{
+		{
+			name: "even",
+			stopTimes: "trip_id,stop_id,stop_sequence,arrival_time,departure_time\n" +
+				"t1,s1,1,00:00:00,00:00:00\n" +
+				"t1,s2,2,,\n" +
+				"t1,s3,3,00:10:00,00:10:00\n",
+			wantMid: 5 * time.Minute,
+		},
+		{
+			name: "by shape_dist_traveled",
+			stopTimes: "trip_id,stop_id,stop_sequence,arrival_time,departure_time,shape_dist_traveled\n" +
+				"t1,s1,1,00:00:00,00:00:00,0\n" +
+				"t1,s2,2,,,30\n" +
+				"t1,s3,3,00:10:00,00:10:00,100\n",
+			wantMid: 3 * time.Minute,
+		},
+		{
+			name: "trailing untimed resets to zero",
+			stopTimes: "trip_id,stop_id,stop_sequence,arrival_time,departure_time\n" +
+				"t1,s1,1,00:00:00,00:00:00\n" +
+				"t1,s2,2,,\n" +
+				"t1,s3,3,00:10:00,00:10:00\n" +
+				"t1,s4,4,,\n",
+			wantMid: 5 * time.Minute,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			content := newZipBuilderWithDefaults().
+				add("stops.txt", "stop_id,stop_name", "s1,S1", "s2,S2", "s3,S3", "s4,S4").
+				add("trips.txt", "route_id,service_id,trip_id", "route_id,service_id,t1").
+				add("stop_times.txt", tc.stopTimes).
+				build()
+
+			check := func(mode string, static *Static) {
+				t.Helper()
+				if len(static.Trips) != 1 || len(static.Trips[0].StopTimes) < 3 {
+					t.Fatalf("%s: unexpected trips/stop_times: %+v", mode, static.Trips)
+				}
+				mid := static.Trips[0].StopTimes[1]
+				if mid.ArrivalTime != tc.wantMid || mid.DepartureTime != tc.wantMid {
+					t.Errorf("%s: stop_time[1] = %v/%v, want %v", mode, mid.ArrivalTime, mid.DepartureTime, tc.wantMid)
+				}
+				if len(static.Trips[0].StopTimes) == 4 {
+					last := static.Trips[0].StopTimes[3]
+					if last.ArrivalTime != 0 || last.DepartureTime != 0 {
+						t.Errorf("%s: unfilled trailing stop_time[3] = %v/%v, want 0s/0s", mode, last.ArrivalTime, last.DepartureTime)
+					}
+				}
+			}
+
+			static, err := ParseStatic(content, ParseStaticOptions{})
+			if err != nil {
+				t.Fatalf("ParseStatic() error = %v", err)
+			}
+			check("ParseStatic", static)
+			check("ParseStaticStream", streamedStatic(t, content, ParseStaticOptions{}))
+		})
+	}
+}

@@ -1733,6 +1733,9 @@ func checkWindowUsage(windowed bool, place stopTimePlace, arrivalRaw, departureR
 func parseArrivalDeparture(arrivalRaw, departureRaw string) (arrival, departure time.Duration) {
 	arrival, arrivalOk := parseGtfsTimeToDuration(arrivalRaw)
 	departure, departureOk := parseGtfsTimeToDuration(departureRaw)
+	if !arrivalOk && !departureOk {
+		return missingTime, missingTime
+	}
 	if !departureOk {
 		departure = arrival
 	}
@@ -1922,7 +1925,16 @@ func finishTripStopTimes(stopTimes []ScheduledStopTime, hasShapeDistances bool) 
 	sort.Slice(stopTimes, func(a, b int) bool {
 		return stopTimes[a].StopSequence < stopTimes[b].StopSequence
 	})
-	return interpolateTimedStopTimes(stopTimes, hasShapeDistances)
+	result := interpolateTimedStopTimes(stopTimes, hasShapeDistances)
+	for i := range result {
+		if result[i].ArrivalTime == missingTime {
+			result[i].ArrivalTime = 0
+		}
+		if result[i].DepartureTime == missingTime {
+			result[i].DepartureTime = 0
+		}
+	}
+	return result
 }
 
 type stopVisit struct {
