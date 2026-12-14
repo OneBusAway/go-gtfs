@@ -643,6 +643,7 @@ func parseAlert(ID string, alert *gtfsrt.Alert, opts *ParseRealtimeOptions) (*Al
 	var trips []Trip
 	var informedRoutes = make(map[string]bool)
 	var informedRoutesFromTripIDs = make(map[string]map[DirectionID]bool)
+	var informedRouteOrder []string
 	for _, entity := range alert.GetInformedEntity() {
 		tripIDOrNil := parseOptionalTripDescriptor(entity.Trip, opts)
 
@@ -651,15 +652,16 @@ func parseAlert(ID string, alert *gtfsrt.Alert, opts *ParseRealtimeOptions) (*Al
 		// Such cases are not handled by the GTFS-realtime spec, but occur in some feeds such
 		// as the MTA bus alerts feed. See: https://groups.google.com/g/mtadeveloperresources/c/pn_EupBj1nY
 		if tripIDOrNil != nil && !tripIDUniquelyIdentifiesTrip(tripIDOrNil) && tripIDOrNil.RouteID != "" {
+			if _, ok := informedRoutesFromTripIDs[tripIDOrNil.RouteID]; !ok {
+				informedRouteOrder = append(informedRouteOrder, tripIDOrNil.RouteID)
+				informedRoutesFromTripIDs[tripIDOrNil.RouteID] = map[DirectionID]bool{}
+			}
 			if tripIDOrNil.DirectionID == DirectionID_Unspecified {
 				informedRoutesFromTripIDs[tripIDOrNil.RouteID] = map[DirectionID]bool{
 					DirectionID_False: true,
 					DirectionID_True:  true,
 				}
 			} else {
-				if _, ok := informedRoutesFromTripIDs[tripIDOrNil.RouteID]; !ok {
-					informedRoutesFromTripIDs[tripIDOrNil.RouteID] = map[DirectionID]bool{}
-				}
 				informedRoutesFromTripIDs[tripIDOrNil.RouteID][tripIDOrNil.DirectionID] = true
 			}
 		}
@@ -694,10 +696,11 @@ func parseAlert(ID string, alert *gtfsrt.Alert, opts *ParseRealtimeOptions) (*Al
 		informedEntities = append(informedEntities, informedEntity)
 	}
 
-	for routeID, directions := range informedRoutesFromTripIDs {
+	for _, routeID := range informedRouteOrder {
 		if informedRoutes[routeID] {
 			continue
 		}
+		directions := informedRoutesFromTripIDs[routeID]
 
 		routeIDCopy := routeID
 		if directions[DirectionID_False] && directions[DirectionID_True] {
