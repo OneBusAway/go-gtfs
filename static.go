@@ -1123,7 +1123,7 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 		if !ok {
 			w = append(w, warnings.NewStaticWarning(csv, warnings.StopInvalidLocationType{StopID: stopID, Value: rawType}))
 		}
-		if rawAccess := accessColumn.Read(); rawAccess != "" {
+		if rawAccess := accessColumn.Read(); strings.TrimSpace(rawAccess) != "" {
 			access, ok := parseStopAccess(rawAccess)
 			// GTFS forbids stop_access on anything but a stop in a station.
 			reason := ""
