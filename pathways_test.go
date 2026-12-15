@@ -237,6 +237,8 @@ func TestParseStopAccess(t *testing.T) {
 		wantWarnings []warnings.StaticWarningKind
 	}{
 		{desc: "empty", row: "P,0,ST,", want: StopAccess_NotSpecified},
+		{desc: "whitespace only", row: "P,0,, ", want: StopAccess_NotSpecified},
+		{desc: "whitespace only on station", row: "P,1,, ", want: StopAccess_NotSpecified},
 		{desc: "0", row: "P,0,ST,0", want: StopAccess_ThroughStation},
 		{desc: "1", row: "P,,ST,1", want: StopAccess_Direct},
 		{desc: "padded", row: "P,0,ST, 1", want: StopAccess_Direct},
