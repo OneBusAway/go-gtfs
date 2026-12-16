@@ -1028,8 +1028,8 @@ func parseRoutes(csv *csv.File, agencies []Agency) (routes []Route, networkIDs [
 		route := Route{
 			Id:                routeID,
 			Agency:            agency,
-			Color:             cmp.Or(colorColumn.Read(), "FFFFFF"),
-			TextColor:         cmp.Or(textColorColumn.Read(), "000000"),
+			Color:             cmp.Or(strings.TrimSpace(colorColumn.Read()), "FFFFFF"),
+			TextColor:         cmp.Or(strings.TrimSpace(textColorColumn.Read()), "000000"),
 			ShortName:         shortNameColumn.Read(),
 			LongName:          longNameColumn.Read(),
 			Description:       descriptionColumn.Read(),
