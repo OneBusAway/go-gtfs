@@ -1035,7 +1035,7 @@ func parseRoutes(csv *csv.File, agencies []Agency) (routes []Route, networkIDs [
 			Description:       descriptionColumn.Read(),
 			Type:              parseRouteType_GTFSStatic(routeTypeColumn.Read()),
 			Url:               urlColumn.Read(),
-			SortOrder:         parseRouteSortOrder(sortOrderColumn.Read()),
+			SortOrder:         parseInt32(sortOrderColumn.Read()),
 			ContinuousPickup:  parsePickupDropOffPolicy(continuousPickupColumn.ReadOr("")),
 			ContinuousDropOff: parsePickupDropOffPolicy(continuousDropOffColumn.ReadOr("")),
 			CemvSupport:       parseCemvSupport(cemvSupportColumn.Read()),
@@ -1050,18 +1050,6 @@ func parseRoutes(csv *csv.File, agencies []Agency) (routes []Route, networkIDs [
 		}
 	}
 	return routes, networkIDs
-}
-
-func parseRouteSortOrder(raw string) *int32 {
-	if raw == "" {
-		return nil
-	}
-	i, err := strconv.Atoi(strings.TrimSpace(raw))
-	if err != nil {
-		return nil
-	}
-	i32 := int32(i)
-	return &i32
 }
 
 func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel map[string]*Level) ([]Stop, []warnings.StaticWarning) {
