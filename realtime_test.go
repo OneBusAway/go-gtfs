@@ -1,6 +1,7 @@
 package gtfs_test
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/OneBusAway/go-gtfs/internal/testutil"
 	gtfsrt "github.com/OneBusAway/go-gtfs/proto"
 	"github.com/google/go-cmp/cmp"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -1386,5 +1388,58 @@ func TestRealtimeVehiclePositionWithoutIDWinsOverTripUpdate(t *testing.T) {
 				t.Fatalf("trip A vehicle = %+v, want identified VehiclePosition bus1", got.Trips[0].Vehicle)
 			}
 		})
+	}
+}
+
+func TestParseRealtimeOptionsNilAndConcurrent(t *testing.T) {
+	msg := &gtfsrt.FeedMessage{
+		Header: &gtfsrt.FeedHeader{
+			GtfsRealtimeVersion: ptr("2.0"),
+			Timestamp:           ptr(uint64(createTime.Unix())),
+		},
+		Entity: []*gtfsrt.FeedEntity{
+			{
+				Id: ptr("1"),
+				TripUpdate: &gtfsrt.TripUpdate{
+					Trip: &gtfsrt.TripDescriptor{TripId: ptr(tripID1)},
+				},
+			},
+		},
+	}
+	content, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatalf("proto.Marshal: %v", err)
+	}
+
+	got, err := gtfs.ParseRealtime(content, nil)
+	if err != nil {
+		t.Fatalf("ParseRealtime with nil opts: %v", err)
+	}
+	if len(got.Trips) != 1 || got.Trips[0].ID.ID != tripID1 {
+		t.Fatalf("got trips %+v, want 1 trip %q", got.Trips, tripID1)
+	}
+	if !got.CreatedAt.Equal(createTime) || got.CreatedAt.Location() != time.UTC {
+		t.Fatalf("CreatedAt = %v (%v), want %v (UTC)", got.CreatedAt, got.CreatedAt.Location(), createTime)
+	}
+
+	opts := &gtfs.ParseRealtimeOptions{}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := gtfs.ParseRealtime(content, opts)
+			if err != nil {
+				t.Errorf("concurrent ParseRealtime: %v", err)
+				return
+			}
+			if len(res.Trips) != 1 || res.Trips[0].ID.ID != tripID1 {
+				t.Errorf("concurrent got trips %+v, want 1 trip %q", res.Trips, tripID1)
+			}
+		}()
+	}
+	wg.Wait()
+	if opts.Extension != nil {
+		t.Fatalf("ParseRealtime mutated opts.Extension to %v, want nil", opts.Extension)
 	}
 }

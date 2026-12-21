@@ -287,16 +287,21 @@ type ParseRealtimeOptions struct {
 }
 
 func (opts *ParseRealtimeOptions) timezoneOrUTC() *time.Location {
-	if opts.Timezone != nil {
+	if opts != nil && opts.Timezone != nil {
 		return opts.Timezone
 	}
 	return time.UTC
 }
 
 func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error) {
-	if opts.Extension == nil {
-		opts.Extension = extensions.NoExtension()
+	var localOpts ParseRealtimeOptions
+	if opts != nil {
+		localOpts = *opts
 	}
+	if localOpts.Extension == nil {
+		localOpts.Extension = extensions.NoExtension()
+	}
+	opts = &localOpts
 	feedMessage := &gtfsrt.FeedMessage{}
 	if err := proto.Unmarshal(content, feedMessage); err != nil {
 		return nil, fmt.Errorf("failed to parse input as a GTFS Realtime message: %w", err)
