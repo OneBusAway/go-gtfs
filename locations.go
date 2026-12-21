@@ -213,11 +213,37 @@ func normalisePolygons(polygons [][][][]float64) ([][][][2]float64, []string, er
 				droppedHoles = append(droppedHoles, fmt.Sprintf("dropped hole with %d positions; at least %d are required", len(points), minRingPositions))
 				continue
 			}
+
+			// Validate closure for every retained ring. ringIndex 0 is the
+			// exterior ring; subsequent rings represent interior holes.
+			// Degenerate holes are dropped above.
+			if !samePosition(ring[0], ring[len(ring)-1]) {
+				return nil, nil, fmt.Errorf(
+					"ring %d is not closed: first and last positions differ",
+					ringIndex,
+				)
+			}
 			polygon = append(polygon, points)
 		}
 		result = append(result, polygon)
 	}
 	return result, droppedHoles, nil
+}
+
+// samePosition reports whether two GeoJSON positions contain identical
+// coordinate values, including optional altitude and additional dimensions.
+func samePosition(a, b []float64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+
+	return true
 }
 
 // normaliseRing truncates every position of a ring to [lon, lat].
