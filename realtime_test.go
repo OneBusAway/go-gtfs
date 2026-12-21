@@ -1323,3 +1323,68 @@ func TestRealtimeAlertTripRoutesPreserveFeedOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestRealtimeVehiclePositionWithoutIDWinsOverTripUpdate(t *testing.T) {
+	tripA := &gtfsrt.TripDescriptor{TripId: ptr("A")}
+	bus1 := &gtfsrt.VehicleDescriptor{Id: ptr("bus1")}
+	anonPosition := &gtfsrt.FeedEntity{
+		Id: ptr("position"),
+		Vehicle: &gtfsrt.VehiclePosition{
+			Trip: tripA,
+			Position: &gtfsrt.Position{
+				Latitude:  ptr(float32(47.6)),
+				Longitude: ptr(float32(-122.3)),
+			},
+		},
+	}
+	tripUpdate := &gtfsrt.FeedEntity{
+		Id:         ptr("trip-update"),
+		TripUpdate: &gtfsrt.TripUpdate{Trip: tripA, Vehicle: bus1},
+	}
+	idPosition := &gtfsrt.FeedEntity{
+		Id: ptr("id-position"),
+		Vehicle: &gtfsrt.VehiclePosition{
+			Trip:    tripA,
+			Vehicle: bus1,
+			Position: &gtfsrt.Position{
+				Latitude:  ptr(float32(47.7)),
+				Longitude: ptr(float32(-122.4)),
+			},
+		},
+	}
+
+	for _, tc := range []struct {
+		name     string
+		entities []*gtfsrt.FeedEntity
+	}{
+		{"position first", []*gtfsrt.FeedEntity{anonPosition, tripUpdate}},
+		{"position last", []*gtfsrt.FeedEntity{tripUpdate, anonPosition}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			header := &gtfsrt.FeedHeader{GtfsRealtimeVersion: ptr("2.0")}
+			got := testutil.MustParse(t, header, tc.entities, &gtfs.ParseRealtimeOptions{})
+			if got.Trips[0].Vehicle == nil || !got.Trips[0].Vehicle.IsEntityInMessage || got.Trips[0].Vehicle.Position == nil {
+				t.Fatalf("trip A vehicle = %+v, want anonymous VehiclePosition entity", got.Trips[0].Vehicle)
+			}
+			if got.Trips[0].Vehicle.Trip == nil || got.Trips[0].Vehicle.Trip.ID.ID != "A" {
+				t.Fatalf("vehicle trip = %+v, want trip A", got.Trips[0].Vehicle.Trip)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name     string
+		entities []*gtfsrt.FeedEntity
+	}{
+		{"identified position first", []*gtfsrt.FeedEntity{idPosition, anonPosition}},
+		{"identified position last", []*gtfsrt.FeedEntity{anonPosition, idPosition}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			header := &gtfsrt.FeedHeader{GtfsRealtimeVersion: ptr("2.0")}
+			got := testutil.MustParse(t, header, tc.entities, &gtfs.ParseRealtimeOptions{})
+			if got.Trips[0].Vehicle == nil || got.Trips[0].Vehicle.ID == nil || got.Trips[0].Vehicle.ID.ID != "bus1" {
+				t.Fatalf("trip A vehicle = %+v, want identified VehiclePosition bus1", got.Trips[0].Vehicle)
+			}
+		})
+	}
+}
