@@ -2992,6 +2992,28 @@ func TestParseStatic_PaddedRouteSortOrderIsKept(t *testing.T) {
 	}
 }
 
+func TestParseStatic_RouteSortOrderOverflowReturnsNil(t *testing.T) {
+	for _, value := range []string{"2147483648", "-2147483649"} {
+		t.Run(value, func(t *testing.T) {
+			content := newZipBuilder().add(
+				"agency.txt",
+				"agency_id,agency_name,agency_url,agency_timezone\na,b,c,d",
+			).add(
+				"routes.txt",
+				"route_id,route_type,route_sort_order\na,3,"+value,
+			).build()
+
+			static, err := ParseStatic(content, ParseStaticOptions{})
+			if err != nil {
+				t.Fatalf("ParseStatic() got error %v, want nil", err)
+			}
+			if static.Routes[0].SortOrder != nil {
+				t.Errorf("route sort order got %v, want nil for out-of-range int32", *static.Routes[0].SortOrder)
+			}
+		})
+	}
+}
+
 func TestParseStatic_PaddedCalendarDayFlags(t *testing.T) {
 	for _, tc := range []struct {
 		value string
