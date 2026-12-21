@@ -403,6 +403,10 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 				if prev, ok := tripIDToVehicleWithNoID[trip.ID]; !ok || vehicle.IsEntityInMessage || !prev.IsEntityInMessage {
 					tripIDToVehicleWithNoID[trip.ID] = vehicle
 				}
+				if vehicle.IsEntityInMessage && !tripHasPosition[trip.ID] {
+					delete(tripIDToVehicleID, trip.ID)
+					tripHasPosition[trip.ID] = true
+				}
 				vehicle.Trip = tripsById[trip.ID]
 			}
 		}
