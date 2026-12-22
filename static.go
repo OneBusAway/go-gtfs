@@ -685,7 +685,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 		{
 			File: constants.CalendarDatesFile,
 			Action: func(file *csv.File) (w []warnings.StaticWarning) {
-				parseCalendarDates(file, serviceIdToService, timezone)
+				w = parseCalendarDates(file, serviceIdToService, timezone)
 				return
 			},
 			PostProcess: func() {
@@ -1472,7 +1472,11 @@ func parseCalendar(f *csv.File, m map[string]Service, timezone *time.Location) {
 	}
 }
 
-func parseCalendarDates(csv *csv.File, m map[string]Service, timezone *time.Location) {
+func parseCalendarDates(
+	csv *csv.File,
+	m map[string]Service,
+	timezone *time.Location,
+) (w []warnings.StaticWarning) {
 	serviceIDColumn := csv.RequiredColumn("service_id")
 	dateColumn := csv.RequiredColumn("date")
 	exceptionTypeColumn := csv.RequiredColumn("exception_type")
@@ -1488,20 +1492,77 @@ func parseCalendarDates(csv *csv.File, m map[string]Service, timezone *time.Loca
 		fromCalendar[id] = true
 	}
 
+	// Track the first valid occurrence of each primary key.
+	type calendarDateKey struct {
+		serviceID string
+		date      string
+	}
+
+	type calendarDateOccurrence struct {
+		exceptionType string
+		rowNumber     int
+	}
+
+	seen := make(map[calendarDateKey]calendarDateOccurrence)
+
 	for csv.NextRow() {
 		serviceId := serviceIDColumn.Read()
+
 		date, err := parseTime(dateColumn.Read(), timezone)
 		if err != nil {
-			log.Printf("Skipping calendar_dates.txt row because of invalid date: %v (service_id %q)", err, serviceId)
+			log.Printf(
+				"Skipping calendar_dates.txt row because of invalid date: %v (service_id %q)",
+				err,
+				serviceId,
+			)
 			continue
 		}
+
 		exceptionType := strings.TrimSpace(exceptionTypeColumn.Read())
+
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping calendar because of missing keys %s", missingKeys)
+			log.Printf(
+				"Skipping calendar because of missing keys %s",
+				missingKeys,
+			)
 			continue
 		}
+
+		// Only exception types 1 and 2 are valid calendar exceptions.
+		if exceptionType != "1" && exceptionType != "2" {
+			continue
+		}
+
+		// GTFS defines (service_id, date) as the primary key.
+		key := calendarDateKey{
+			serviceID: serviceId,
+			date:      date.Format("20060102"),
+		}
+
+		if first, exists := seen[key]; exists {
+			// Report every occurrence after the first one.
+			w = append(w, warnings.NewStaticWarning(
+				csv,
+				warnings.CalendarDateDuplicate{
+					ServiceID:              serviceId,
+					Date:                   key.date,
+					FirstExceptionType:     first.exceptionType,
+					DuplicateExceptionType: exceptionType,
+					FirstRowNumber:         first.rowNumber,
+				},
+			))
+		} else {
+			seen[key] = calendarDateOccurrence{
+				exceptionType: exceptionType,
+				rowNumber:     csv.RowNumber(),
+			}
+		}
+
+		// Preserve existing behavior: the parser reports duplicate data
+		// but does not choose which exception should take precedence.
 		service, ok := m[serviceId]
 		service.Id = serviceId
+
 		if !ok {
 			service.StartDate = date
 			service.EndDate = date
@@ -1509,20 +1570,24 @@ func parseCalendarDates(csv *csv.File, m map[string]Service, timezone *time.Loca
 			if date.Before(service.StartDate) {
 				service.StartDate = date
 			}
+
 			if service.EndDate.Before(date) {
 				service.EndDate = date
 			}
 		}
+
 		switch exceptionType {
 		case "1":
 			service.AddedDates = append(service.AddedDates, date)
+
 		case "2":
 			service.RemovedDates = append(service.RemovedDates, date)
-		default:
-			continue
 		}
+
 		m[service.Id] = service
 	}
+
+	return w
 }
 
 func parseTime(s string, timezone *time.Location) (time.Time, error) {
