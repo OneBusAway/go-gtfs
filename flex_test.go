@@ -757,3 +757,54 @@ func TestScheduledStopTime_BookingRuleAloneIsNotFlex(t *testing.T) {
 		t.Error("a timed stop row with only a booking rule is neither flex nor windowed")
 	}
 }
+
+func TestParseStatic_StopTimeReferencesRejectedUnclosedLocation(t *testing.T) {
+	content := newZipBuilder().add(
+		"agency.txt",
+		"agency_id,agency_name,agency_url,agency_timezone",
+		"a1,Agency,https://example.com,America/Los_Angeles",
+	).add(
+		"routes.txt",
+		"route_id,agency_id,route_short_name,route_type",
+		"r1,a1,1,3",
+	).add(
+		"calendar.txt",
+		"service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date",
+		"s1,1,1,1,1,1,1,1,20260101,20261231",
+	).add(
+		"trips.txt",
+		"route_id,service_id,trip_id",
+		"r1,s1,t1",
+	).add(
+		"stop_times.txt",
+		"trip_id,stop_sequence,location_id,start_pickup_drop_off_window,end_pickup_drop_off_window,pickup_type,drop_off_type",
+		"t1,1,zone_open,08:00:00,12:00:00,2,2",
+	).add(
+		"locations.geojson",
+		`{"type":"FeatureCollection","features":[{"type":"Feature","id":"zone_open","properties":{},"geometry":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,1]]]}}]}`,
+	).build()
+
+	static, err := ParseStatic(content, ParseStaticOptions{})
+	if err != nil {
+		t.Fatalf("ParseStatic() error = %v", err)
+	}
+	if len(static.Locations) != 0 {
+		t.Errorf("got %d locations, want 0", len(static.Locations))
+	}
+	if len(static.Trips) != 1 {
+		t.Fatalf("got %d trips, want 1", len(static.Trips))
+	}
+	if len(static.Trips[0].StopTimes) != 0 {
+		t.Errorf("got %d stop times, want 0", len(static.Trips[0].StopTimes))
+	}
+
+	var hasInvalidGeometry bool
+	for _, w := range static.Warnings {
+		if lw, ok := w.Kind.(warnings.LocationInvalidGeometry); ok && lw.LocationID == "zone_open" {
+			hasInvalidGeometry = true
+		}
+	}
+	if !hasInvalidGeometry {
+		t.Errorf("expected LocationInvalidGeometry warning for zone_open, got %+v", static.Warnings)
+	}
+}

@@ -1281,6 +1281,59 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
+			desc: "locations.geojson unclosed exterior and interior rings warn",
+			content: newZipBuilder().add(
+				"locations.geojson",
+				`{"type":"FeatureCollection","features":[`+
+					`{"type":"Feature","id":"open_ext","properties":{},`+
+					`"geometry":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,1]]]}},`+
+					`{"type":"Feature","id":"open_int","properties":{},`+
+					`"geometry":{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,0]],[[1,1],[2,1],[2,2],[1,2]]]}},`+
+					`{"type":"Feature","id":"alt_mismatch","properties":{},`+
+					`"geometry":{"type":"Polygon","coordinates":[[[0,0,10],[1,0,10],[1,1,10],[0,0,20]]]}},`+
+					`{"type":"Feature","id":"dim_mismatch","properties":{},`+
+					`"geometry":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0,0]]]}},`+
+					`{"type":"Feature","id":"multi_open_int","properties":{},`+
+					`"geometry":{"type":"MultiPolygon","coordinates":[[[[0,0],[4,0],[4,4],[0,0]]],[[[10,10],[14,10],[14,14],[10,10]],[[11,11],[12,11],[12,12],[11,12]]]]}},`+
+					`{"type":"Feature","id":"closed_3d","properties":{},`+
+					`"geometry":{"type":"Polygon","coordinates":[[[0,0,10],[1,0,10],[1,1,10],[0,0,10]]]}}]}`,
+			).build(),
+			expected: &Static{
+				Locations: []Location{
+					{
+						Id: "closed_3d",
+						Geometry: LocationGeometry{
+							Type:     "Polygon",
+							Polygons: [][][][2]float64{{{{0, 0}, {1, 0}, {1, 1}, {0, 0}}}},
+							Raw:      json.RawMessage(`{"type":"Polygon","coordinates":[[[0,0,10],[1,0,10],[1,1,10],[0,0,10]]]}`),
+						},
+					},
+				},
+				Warnings: []warnings.StaticWarning{
+					warnings.NewFileWarning(constants.LocationsGeoJSONFile, warnings.LocationInvalidGeometry{
+						LocationID: "open_ext",
+						Reason:     "exterior linear ring is not closed",
+					}),
+					warnings.NewFileWarning(constants.LocationsGeoJSONFile, warnings.LocationInvalidGeometry{
+						LocationID: "open_int",
+						Reason:     "interior linear ring 1 is not closed",
+					}),
+					warnings.NewFileWarning(constants.LocationsGeoJSONFile, warnings.LocationInvalidGeometry{
+						LocationID: "alt_mismatch",
+						Reason:     "exterior linear ring is not closed",
+					}),
+					warnings.NewFileWarning(constants.LocationsGeoJSONFile, warnings.LocationInvalidGeometry{
+						LocationID: "dim_mismatch",
+						Reason:     "exterior linear ring is not closed",
+					}),
+					warnings.NewFileWarning(constants.LocationsGeoJSONFile, warnings.LocationInvalidGeometry{
+						LocationID: "multi_open_int",
+						Reason:     "interior linear ring 1 is not closed",
+					}),
+				},
+			},
+		},
+		{
 			desc: "locations.geojson feature without id warns",
 			content: newZipBuilder().add(
 				"locations.geojson",

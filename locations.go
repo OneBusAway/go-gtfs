@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/OneBusAway/go-gtfs/constants"
@@ -212,6 +213,12 @@ func normalisePolygons(polygons [][][][]float64) ([][][][2]float64, []string, er
 			if ringIndex > 0 && len(points) < minRingPositions {
 				droppedHoles = append(droppedHoles, fmt.Sprintf("dropped hole with %d positions; at least %d are required", len(points), minRingPositions))
 				continue
+			}
+			if !slices.Equal(ring[0], ring[len(ring)-1]) {
+				if ringIndex == 0 {
+					return nil, nil, fmt.Errorf("exterior linear ring is not closed")
+				}
+				return nil, nil, fmt.Errorf("interior linear ring %d is not closed", ringIndex)
 			}
 			polygon = append(polygon, points)
 		}
