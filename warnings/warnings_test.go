@@ -60,6 +60,7 @@ func TestFlexWarningKindsHaveMessages(t *testing.T) {
 		{FeedInfoExtraRow{}, "feed_info.txt has more than one row; only the first is read"},
 		{FeedInfoMissingValues{Columns: []string{"feed_lang"}}, "feed info is missing values [feed_lang]"},
 		{FeedInfoInvalidDate{Column: "feed_end_date", Value: "x"}, `feed info feed_end_date "x" is not a YYYYMMDD date`},
+		{CalendarDateDuplicate{ServiceID: "S1", Date: "20261223", FirstExceptionType: "1", DuplicateExceptionType: "2", FirstRowNumber: 1}, `calendar_dates.txt has duplicate (service_id, date) pair ("S1", "20261223"): first row 1 has exception_type "1"; duplicate row has exception_type "2"`},
 	} {
 		if got := tc.kind.Error(); got != tc.want {
 			t.Errorf("%T.Error() = %q, want %q", tc.kind, got, tc.want)
