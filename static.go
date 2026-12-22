@@ -2220,6 +2220,11 @@ func parseGtfsTimeToDuration(s string) (time.Duration, bool) {
 	hours := pieces[0]
 	minutes := pieces[1]
 	seconds := pieces[2]
+
+	if minutes > 59 || seconds > 59 {
+		return 0, false
+	}
+
 	return time.Duration((hours*60+minutes)*60+seconds) * time.Second, true
 }
 

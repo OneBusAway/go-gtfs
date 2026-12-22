@@ -3522,3 +3522,73 @@ func TestParseStatic_InterpolatesMidnightTimepoint(t *testing.T) {
 		})
 	}
 }
+
+func TestParseGtfsTimeToDuration(t *testing.T) {
+	tests := []struct {
+		name   string
+		input  string
+		want   time.Duration
+		wantOK bool
+	}{
+		{
+			name:   "normal time",
+			input:  "10:30:45",
+			want:   10*time.Hour + 30*time.Minute + 45*time.Second,
+			wantOK: true,
+		},
+		{
+			name:   "midnight",
+			input:  "00:00:00",
+			want:   0,
+			wantOK: true,
+		},
+		{
+			name:   "time beyond 24 hours",
+			input:  "25:30:00",
+			want:   25*time.Hour + 30*time.Minute,
+			wantOK: true,
+		},
+		{
+			name:   "maximum valid minutes and seconds",
+			input:  "10:59:59",
+			want:   10*time.Hour + 59*time.Minute + 59*time.Second,
+			wantOK: true,
+		},
+		{
+			name:   "minute out of range",
+			input:  "10:60:00",
+			wantOK: false,
+		},
+		{
+			name:   "minute above range",
+			input:  "10:75:00",
+			wantOK: false,
+		},
+		{
+			name:   "second out of range",
+			input:  "10:00:60",
+			wantOK: false,
+		},
+		{
+			name:   "second above range",
+			input:  "10:00:90",
+			wantOK: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := parseGtfsTimeToDuration(tt.input)
+
+			if ok != tt.wantOK {
+				t.Fatalf("parseGtfsTimeToDuration(%q) ok = %v, want %v",
+					tt.input, ok, tt.wantOK)
+			}
+
+			if ok && got != tt.want {
+				t.Errorf("parseGtfsTimeToDuration(%q) = %v, want %v",
+					tt.input, got, tt.want)
+			}
+		})
+	}
+}
