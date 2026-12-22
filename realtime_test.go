@@ -1443,3 +1443,63 @@ func TestParseRealtimeOptionsNilAndConcurrent(t *testing.T) {
 		t.Fatalf("ParseRealtime mutated opts.Extension to %v, want nil", opts.Extension)
 	}
 }
+
+func TestParseRealtimeAssignedStopID(t *testing.T) {
+	msg := &gtfsrt.FeedMessage{
+		Header: &gtfsrt.FeedHeader{
+			GtfsRealtimeVersion: ptr("2.0"),
+			Timestamp:           ptr(uint64(createTime.Unix())),
+		},
+		Entity: []*gtfsrt.FeedEntity{
+			{
+				Id: ptr("1"),
+				TripUpdate: &gtfsrt.TripUpdate{
+					Trip: &gtfsrt.TripDescriptor{TripId: ptr(tripID1)},
+					StopTimeUpdate: []*gtfsrt.TripUpdate_StopTimeUpdate{
+						{
+							StopSequence: ptr(uint32(1)),
+							Arrival:      &gtfsrt.TripUpdate_StopTimeEvent{Time: ptr(time1.Unix())},
+							StopTimeProperties: &gtfsrt.TripUpdate_StopTimeUpdate_StopTimeProperties{
+								AssignedStopId: ptr("platform-2"),
+							},
+						},
+						{
+							StopSequence:       ptr(uint32(2)),
+							StopId:             ptr(stopID2),
+							StopTimeProperties: &gtfsrt.TripUpdate_StopTimeUpdate_StopTimeProperties{},
+						},
+						{
+							StopSequence: ptr(uint32(3)),
+							StopId:       ptr(stopID3),
+						},
+					},
+				},
+			},
+		},
+	}
+	content, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatalf("proto.Marshal: %v", err)
+	}
+
+	got, err := gtfs.ParseRealtime(content, nil)
+	if err != nil {
+		t.Fatalf("ParseRealtime: %v", err)
+	}
+	if len(got.Trips) != 1 || len(got.Trips[0].StopTimeUpdates) != 3 {
+		t.Fatalf("unexpected trips: %+v", got.Trips)
+	}
+	updates := got.Trips[0].StopTimeUpdates
+	if updates[0].StopID != nil {
+		t.Errorf("updates[0].StopID = %v, want nil", *updates[0].StopID)
+	}
+	if updates[0].AssignedStopID == nil || *updates[0].AssignedStopID != "platform-2" {
+		t.Errorf("updates[0].AssignedStopID = %v, want %q", updates[0].AssignedStopID, "platform-2")
+	}
+	if updates[1].AssignedStopID != nil {
+		t.Errorf("updates[1].AssignedStopID = %v, want nil", *updates[1].AssignedStopID)
+	}
+	if updates[2].AssignedStopID != nil {
+		t.Errorf("updates[2].AssignedStopID = %v, want nil", *updates[2].AssignedStopID)
+	}
+}

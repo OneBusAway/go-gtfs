@@ -101,6 +101,7 @@ type StopTimeUpdate struct {
 	Arrival              *StopTimeEvent
 	Departure            *StopTimeEvent
 	NyctTrack            *string
+	AssignedStopID       *string
 	ScheduleRelationship StopTimeUpdateScheduleRelationship
 }
 
@@ -478,12 +479,17 @@ func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) 
 		return &result
 	}
 	for _, stopTimeUpdate := range tripUpdate.StopTimeUpdate {
+		var assignedStopID *string
+		if props := stopTimeUpdate.GetStopTimeProperties(); props != nil {
+			assignedStopID = props.AssignedStopId
+		}
 		trip.StopTimeUpdates = append(trip.StopTimeUpdates, StopTimeUpdate{
 			StopSequence:         stopTimeUpdate.StopSequence,
 			StopID:               stopTimeUpdate.StopId,
 			Arrival:              convertStopTimeEvent(stopTimeUpdate.Arrival),
 			Departure:            convertStopTimeEvent(stopTimeUpdate.Departure),
 			NyctTrack:            opts.Extension.GetTrack(stopTimeUpdate),
+			AssignedStopID:       assignedStopID,
 			ScheduleRelationship: stopTimeUpdate.GetScheduleRelationship(),
 		})
 	}

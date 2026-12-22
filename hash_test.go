@@ -84,6 +84,12 @@ func TestHashTrip(t *testing.T) {
 			},
 		},
 		{
+			"stop_time_updates[0].assigned_stop_id",
+			func(t *Trip) any {
+				return &t.StopTimeUpdates[0].AssignedStopID
+			},
+		},
+		{
 			"stop_time_updates[0].arrival",
 			func(t *Trip) any {
 				return &t.StopTimeUpdates[0].Arrival
@@ -316,7 +322,8 @@ func mkTrip(i int) Trip {
 					Delay:       ptr(time.Hour * mkDuration(i+8)),
 					Uncertainty: ptr(int32(i + 9)),
 				},
-				NyctTrack: ptr("stop_time_updates.0.nyct_track"),
+				NyctTrack:      ptr("stop_time_updates.0.nyct_track"),
+				AssignedStopID: ptr("stop_time_updates.0.assigned_stop_id"),
 			},
 		},
 	}
