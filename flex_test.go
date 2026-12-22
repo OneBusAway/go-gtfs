@@ -371,6 +371,82 @@ func TestParseStatic_FlexStopTimeValidation(t *testing.T) {
 	}
 }
 
+func TestParseStatic_UnclosedLocationIsSkipped(t *testing.T) {
+	const unclosedRow = "trip_id,1,,zone_open,,,,08:00:00,17:00:00,2,1,,,"
+	const validRow = "trip_id,2,,zone_valid,,,,08:00:00,17:00:00,2,1,,,"
+
+	locations := `{"type":"FeatureCollection","features":[` +
+		`{"type":"Feature","id":"zone_open","properties":{},` +
+		`"geometry":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,1]]]}},` +
+		`{"type":"Feature","id":"zone_valid","properties":{"stop_name":"Valid zone"},` +
+		`"geometry":{"type":"Polygon","coordinates":[[[10,10],[11,10],[11,11],[10,10]]]}}]}`
+
+	content := newFlexZipBuilder().
+		add("locations.geojson", locations).
+		add("stop_times.txt", flexStopTimesHeader, unclosedRow, validRow).
+		build()
+
+	static, err := ParseStatic(content, ParseStaticOptions{})
+	if err != nil {
+		t.Fatalf("ParseStatic() error = %v, want nil", err)
+	}
+
+	// The invalid location must be rejected while the valid location survives.
+	if len(static.Locations) != 1 {
+		t.Fatalf("got %d locations, want 1", len(static.Locations))
+	}
+
+	if got := static.Locations[0].Id; got != "zone_valid" {
+		t.Errorf("remaining location ID = %q, want %q", got, "zone_valid")
+	}
+
+	// The trip itself must survive, with only its valid stop time retained.
+	if len(static.Trips) != 1 {
+		t.Fatalf("got %d trips, want 1", len(static.Trips))
+	}
+
+	if len(static.Trips[0].StopTimes) != 1 {
+		t.Fatalf(
+			"got %d stop times, want 1",
+			len(static.Trips[0].StopTimes),
+		)
+	}
+
+	stopTime := static.Trips[0].StopTimes[0]
+
+	if stopTime.Flex == nil || stopTime.Flex.Location == nil {
+		t.Fatal("valid stop time has no resolved Flex location")
+	}
+
+	if got := stopTime.Flex.Location.Id; got != "zone_valid" {
+		t.Errorf("resolved location ID = %q, want %q", got, "zone_valid")
+	}
+
+	// Both the invalid geometry and its stop_times reference should be warned.
+	wantWarnings := []warnings.StaticWarning{
+		warnings.NewFileWarning(
+			constants.LocationsGeoJSONFile,
+			warnings.LocationInvalidGeometry{
+				LocationID: "zone_open",
+				Reason:     "ring 0 is not closed: first and last positions differ",
+			},
+		),
+		{
+			Kind: warnings.StopTimeInvalidReference{
+				Reason: `unknown location_id "zone_open"`,
+			},
+			File:          constants.StopTimesFile,
+			RowNumber:     1,
+			RowContent:    cells(unclosedRow),
+			HeaderContent: cells(flexStopTimesHeader),
+		},
+	}
+
+	if diff := cmp.Diff(wantWarnings, static.Warnings); diff != "" {
+		t.Errorf("Warnings mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestParseStatic_FlexStopIDColumnAbsent(t *testing.T) {
 	// A pure zone feed may omit the stop_id column entirely.
 	content := newFlexZipBuilder().add(
