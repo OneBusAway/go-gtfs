@@ -431,7 +431,204 @@ func TestCreatePartitionRejectsConflictingIdentity(t *testing.T) {
 			len(p.updated))
 	}
 
-	if len(p.new) != 1 {
-		t.Fatalf("got %d new stops, want 1", len(p.new))
+	if !p.invalid {
+		t.Fatal("expected conflicting identity to be rejected")
+	}
+
+	if len(p.new) != 0 {
+		t.Errorf("got %d new stops, want 0", len(p.new))
+	}
+}
+
+func TestAssignedStopUpdatePreservesScheduledStopID(t *testing.T) {
+	sequence := uint32(3)
+	assignedID := "platform-B"
+
+	stopTimes := []StopTime{
+		{
+			StopID:       "scheduled-platform-A",
+			StopSequence: &sequence,
+		},
+	}
+
+	update := gtfs.StopTimeUpdate{
+		StopSequence:   &sequence,
+		StopID:         ptr(assignedID),
+		AssignedStopID: &assignedID,
+	}
+
+	updates := []gtfs.StopTimeUpdate{update}
+
+	p := createPartition(stopTimes, updates)
+
+	if p.invalid {
+		t.Fatal("valid assigned-stop update was rejected")
+	}
+
+	if len(p.updated) != 1 {
+		t.Fatalf("got %d updated stops, want 1", len(p.updated))
+	}
+
+	p.updated[0].existing.update(
+		p.updated[0].update,
+		mt(1),
+	)
+
+	if stopTimes[0].StopID != "scheduled-platform-A" {
+		t.Errorf(
+			"scheduled StopID changed: %q",
+			stopTimes[0].StopID,
+		)
+	}
+
+	if stopTimes[0].AssignedStopID == nil ||
+		*stopTimes[0].AssignedStopID != assignedID {
+		t.Error("assigned StopID was not stored")
+	}
+}
+
+func TestCreatePartitionRejectsInvalidAssignedStopIdentity(t *testing.T) {
+	sequence := uint32(3)
+
+	update := gtfs.StopTimeUpdate{
+		StopSequence:   &sequence,
+		StopID:         ptr("platform-C"),
+		AssignedStopID: ptr("platform-B"),
+	}
+
+	p := createPartition(nil, []gtfs.StopTimeUpdate{update})
+
+	if !p.invalid {
+		t.Fatal("expected conflicting assigned stop IDs to be rejected")
+	}
+}
+
+func TestCreatePartitionRejectsConflictingScheduledIdentity(t *testing.T) {
+	sequence1 := uint32(1)
+	sequence2 := uint32(2)
+
+	stopTimes := []StopTime{
+		{StopID: "A", StopSequence: &sequence1},
+		{StopID: "B", StopSequence: &sequence2},
+	}
+
+	updates := []gtfs.StopTimeUpdate{
+		{
+			StopID:       ptr("B"),
+			StopSequence: &sequence1,
+		},
+	}
+
+	p := createPartition(stopTimes, updates)
+
+	if !p.invalid {
+		t.Fatal("expected conflicting identity to be rejected")
+	}
+}
+
+func TestTripUpdatePreservesStateOnInvalidIdentity(t *testing.T) {
+	sequence1 := uint32(1)
+	sequence2 := uint32(2)
+
+	originalObserved := mt(0)
+
+	trip := Trip{
+		StopTimes: []StopTime{
+			{StopID: "A", StopSequence: &sequence1},
+			{StopID: "B", StopSequence: &sequence2},
+		},
+		LastObserved:        originalObserved,
+		NumUpdates:          5,
+		NumScheduleChanges:  2,
+		NumScheduleRewrites: 1,
+	}
+
+	update := gtfs.Trip{
+		ID: gtfs.TripID{
+			ID:          tripID1,
+			RouteID:     routeID1,
+			DirectionID: gtfs.DirectionID_True,
+			StartTime:   100 * time.Second,
+			StartDate:   mt(0),
+		},
+		Vehicle: &gtfs.Vehicle{
+			ID: &gtfs.VehicleID{
+				ID: trainID1,
+			},
+		},
+		StopTimeUpdates: []gtfs.StopTimeUpdate{
+			{
+				StopID:       ptr("B"),
+				StopSequence: &sequence1,
+			},
+		},
+	}
+
+	trip.update(&update, mt(1))
+
+	if len(trip.StopTimes) != 2 {
+		t.Fatalf("got %d stop times, want 2", len(trip.StopTimes))
+	}
+
+	if trip.StopTimes[0].StopID != "A" ||
+		trip.StopTimes[1].StopID != "B" {
+		t.Fatal("existing stop IDs were modified")
+	}
+
+	if trip.NumUpdates != 5 {
+		t.Errorf("NumUpdates = %d, want 5", trip.NumUpdates)
+	}
+
+	if !trip.LastObserved.Equal(originalObserved) {
+		t.Error("LastObserved changed after invalid update")
+	}
+
+	if trip.NumScheduleChanges != 2 ||
+		trip.NumScheduleRewrites != 1 {
+		t.Error("schedule counters changed after invalid update")
+	}
+}
+
+func TestAssignedStopUpdateMatchesBySequenceWithoutStopID(t *testing.T) {
+	sequence := uint32(3)
+	assignedID := "platform-B"
+
+	stopTimes := []StopTime{
+		{
+			StopID:       "scheduled-platform-A",
+			StopSequence: &sequence,
+		},
+	}
+
+	update := gtfs.StopTimeUpdate{
+		StopSequence:   &sequence,
+		AssignedStopID: &assignedID,
+	}
+
+	p := createPartition(
+		stopTimes,
+		[]gtfs.StopTimeUpdate{update},
+	)
+
+	if p.invalid {
+		t.Fatal("valid assigned-stop update was rejected")
+	}
+
+	if len(p.updated) != 1 {
+		t.Fatalf("got %d updated stops, want 1", len(p.updated))
+	}
+
+	p.updated[0].existing.update(
+		p.updated[0].update,
+		mt(1),
+	)
+
+	if stopTimes[0].StopID != "scheduled-platform-A" {
+		t.Errorf("scheduled StopID changed")
+	}
+
+	if stopTimes[0].AssignedStopID == nil ||
+		*stopTimes[0].AssignedStopID != assignedID {
+		t.Error("assigned StopID was not stored")
 	}
 }
