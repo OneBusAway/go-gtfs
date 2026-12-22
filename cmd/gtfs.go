@@ -326,7 +326,7 @@ func unPtrI(s *uint32) string {
 	if s == nil {
 		return "<none>"
 	}
-	return fmt.Sprintf("%d", s)
+	return fmt.Sprintf("%d", *s)
 }
 
 func unPtrF(s *float32) string {
