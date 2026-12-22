@@ -42,7 +42,16 @@ type Trip struct {
 }
 
 type StopTime struct {
-	StopID        string
+	// StopID is the original scheduled stop ID.
+	// It may be empty when the realtime update only provides StopSequence.
+	StopID string
+
+	// StopSequence identifies the stop's position within the trip.
+	StopSequence *uint32
+
+	// AssignedStopID is the replacement stop ID, not the original scheduled StopID.
+	AssignedStopID *string
+
 	ArrivalTime   *time.Time
 	DepartureTime *time.Time
 	Track         *string
@@ -241,50 +250,128 @@ type partition struct {
 }
 
 func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partition {
-	if len(updates) == 0 {
+	// Ignore updates that contain neither a stop sequence nor a stop ID.
+	// Such updates cannot be associated with a scheduled stop.
+	validUpdates := make([]gtfs.StopTimeUpdate, 0, len(updates))
+
+	updateStopIDCounts := make(map[string]int)
+
+	for _, update := range updates {
+		if update.StopSequence == nil &&
+			(update.StopID == nil || *update.StopID == "") {
+			continue
+		}
+
+		validUpdates = append(validUpdates, update)
+
+		if update.StopID != nil && *update.StopID != "" {
+			updateStopIDCounts[*update.StopID]++
+		}
+	}
+
+	if len(validUpdates) == 0 {
 		return partition{
 			past: stopTimes,
 		}
 	}
-	var p partition
 
-	firstUpdatedStopID := *updates[0].StopID
-	firstUpdatedStopTimeIndex := 0
+	// Count existing stop IDs to identify cases where StopID matching
+	// would be ambiguous, such as a route that visits the same stop twice.
+	existingStopIDCounts := make(map[string]int)
+
+	for _, stopTime := range stopTimes {
+		if stopTime.StopID != "" {
+			existingStopIDCounts[stopTime.StopID]++
+		}
+	}
+
+	// Match by StopSequence whenever both records provide it.
+	// Fall back to StopID only when that ID is unambiguous in both lists.
+	matches := func(existing StopTime, update gtfs.StopTimeUpdate) bool {
+		if existing.StopSequence != nil && update.StopSequence != nil {
+			return *existing.StopSequence == *update.StopSequence
+		}
+
+		if existing.StopID == "" ||
+			update.StopID == nil ||
+			*update.StopID == "" ||
+			existing.StopID != *update.StopID {
+			return false
+		}
+
+		return existingStopIDCounts[existing.StopID] == 1 &&
+			updateStopIDCounts[existing.StopID] == 1
+	}
+
+	// Locate the first previously known stop in the incoming updates.
+	firstUpdatedStopTimeIndex := -1
+
 	for i, stopTime := range stopTimes {
-		if stopTime.StopID == firstUpdatedStopID {
+		if matches(stopTime, validUpdates[0]) {
 			firstUpdatedStopTimeIndex = i
 			break
 		}
 	}
-	p.past = stopTimes[:firstUpdatedStopTimeIndex]
+
+	// No reliable identity match means the incoming updates represent
+	// a new schedule segment. Preserve the existing rewrite behavior.
+	if firstUpdatedStopTimeIndex == -1 {
+		return partition{
+			new: validUpdates,
+		}
+	}
+
+	p := partition{
+		past: stopTimes[:firstUpdatedStopTimeIndex],
+	}
 
 	updateIndex := 0
-	for i := range stopTimes[firstUpdatedStopTimeIndex:] {
-		if updateIndex >= len(updates) {
+
+	for i := firstUpdatedStopTimeIndex; i < len(stopTimes); i++ {
+		if updateIndex >= len(validUpdates) {
 			break
 		}
-		stopTime := &stopTimes[firstUpdatedStopTimeIndex+i]
-		update := &updates[updateIndex]
-		if stopTime.StopID != *update.StopID {
+
+		stopTime := &stopTimes[i]
+		update := &validUpdates[updateIndex]
+
+		if !matches(*stopTime, *update) {
 			break
 		}
+
 		p.updated = append(p.updated, updated{
 			existing: stopTime,
 			update:   update,
 		})
-		updateIndex += 1
+
+		updateIndex++
 	}
 
-	p.new = updates[updateIndex:]
+	p.new = validUpdates[updateIndex:]
 
 	return p
 }
 
-func (stopTime *StopTime) update(stopTimeUpdate *gtfs.StopTimeUpdate, feedCreatedAt time.Time) {
-	stopTime.StopID = *stopTimeUpdate.StopID
+func (stopTime *StopTime) update(
+	stopTimeUpdate *gtfs.StopTimeUpdate,
+	feedCreatedAt time.Time,
+) {
+	// Preserve previously known identity fields when an update omits them.
+	if stopTimeUpdate.StopID != nil {
+		stopTime.StopID = *stopTimeUpdate.StopID
+	}
+
+	if stopTimeUpdate.StopSequence != nil {
+		stopTime.StopSequence = stopTimeUpdate.StopSequence
+	}
+
+	// Keep the assigned stop separate from the scheduled stop.
+	stopTime.AssignedStopID = stopTimeUpdate.AssignedStopID
+
 	stopTime.ArrivalTime = stopTimeUpdate.GetArrival().Time
 	stopTime.DepartureTime = stopTimeUpdate.GetDeparture().Time
 	stopTime.Track = stopTimeUpdate.NyctTrack
+
 	stopTime.LastObserved = feedCreatedAt
 	stopTime.MarkedPast = nil
 }
