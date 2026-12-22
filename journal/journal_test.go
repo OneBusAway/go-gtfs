@@ -190,3 +190,248 @@ func mtp(r int64) *time.Time {
 func ptr[T any](t T) *T {
 	return &t
 }
+
+func TestJournalSequenceOnlyStopTimeUpdates(t *testing.T) {
+	sequence3 := uint32(3)
+	sequence4 := uint32(4)
+
+	gtfsTrip := gtfs.Trip{
+		ID: gtfs.TripID{
+			ID:          tripID1,
+			RouteID:     routeID1,
+			DirectionID: gtfs.DirectionID_True,
+			StartTime:   100 * time.Second,
+			StartDate:   mt(0),
+		},
+		Vehicle: &gtfs.Vehicle{
+			ID: &gtfs.VehicleID{
+				ID: trainID1,
+			},
+		},
+	}
+
+	source := &testGtfsrtSource{
+		feeds: []*gtfs.Realtime{
+			{
+				CreatedAt: mt(0),
+				Trips: []gtfs.Trip{
+					addStopTimes(
+						gtfsTrip,
+						gtfs.StopTimeUpdate{
+							StopSequence: &sequence3,
+							Arrival: &gtfs.StopTimeEvent{
+								Time: mtp(10),
+							},
+						},
+						gtfs.StopTimeUpdate{
+							StopSequence: &sequence4,
+							Arrival: &gtfs.StopTimeEvent{
+								Time: mtp(20),
+							},
+						},
+					),
+				},
+			},
+			{
+				CreatedAt: mt(1),
+				Trips: []gtfs.Trip{
+					addStopTimes(
+						gtfsTrip,
+						gtfs.StopTimeUpdate{
+							StopSequence: &sequence3,
+							Arrival: &gtfs.StopTimeEvent{
+								Time: mtp(11),
+							},
+						},
+						gtfs.StopTimeUpdate{
+							StopSequence: &sequence4,
+							Arrival: &gtfs.StopTimeEvent{
+								Time: mtp(21),
+							},
+						},
+					),
+				},
+			},
+		},
+	}
+
+	journal := BuildJournal(
+		source,
+		time.Unix(0, 0),
+		time.Unix(1000, 0),
+	)
+
+	if len(journal.Trips) != 1 {
+		t.Fatalf("got %d trips, want 1", len(journal.Trips))
+	}
+
+	stopTimes := journal.Trips[0].StopTimes
+
+	if len(stopTimes) != 2 {
+		t.Fatalf("got %d stop times, want 2", len(stopTimes))
+	}
+
+	if stopTimes[0].StopSequence == nil ||
+		*stopTimes[0].StopSequence != 3 {
+		t.Errorf("first stop sequence = %v, want 3", stopTimes[0].StopSequence)
+	}
+
+	if stopTimes[1].StopSequence == nil ||
+		*stopTimes[1].StopSequence != 4 {
+		t.Errorf("second stop sequence = %v, want 4", stopTimes[1].StopSequence)
+	}
+
+	if diff := cmp.Diff(mtp(11), stopTimes[0].ArrivalTime); diff != "" {
+		t.Errorf("first arrival time mismatch (-want +got):\n%s", diff)
+	}
+
+	if diff := cmp.Diff(mtp(21), stopTimes[1].ArrivalTime); diff != "" {
+		t.Errorf("second arrival time mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestCreatePartitionWithRepeatedStopIDs(t *testing.T) {
+	sequence1 := uint32(1)
+	sequence2 := uint32(2)
+	sequence3 := uint32(3)
+	sequence4 := uint32(4)
+
+	stopTimes := []StopTime{
+		{StopID: "A", StopSequence: &sequence1},
+		{StopID: "B", StopSequence: &sequence2},
+		{StopID: "A", StopSequence: &sequence3},
+		{StopID: "D", StopSequence: &sequence4},
+	}
+
+	updates := []gtfs.StopTimeUpdate{
+		{
+			StopID:       ptr("A"),
+			StopSequence: &sequence3,
+		},
+		{
+			StopID:       ptr("D"),
+			StopSequence: &sequence4,
+		},
+	}
+
+	p := createPartition(stopTimes, updates)
+
+	if len(p.past) != 2 {
+		t.Errorf("got %d past stops, want 2", len(p.past))
+	}
+
+	if len(p.updated) != 2 {
+		t.Errorf("got %d updated stops, want 2", len(p.updated))
+	}
+
+	if len(p.new) != 0 {
+		t.Errorf("got %d new stops, want 0", len(p.new))
+	}
+}
+
+func TestStopTimeUpdatePreservesScheduledStopID(t *testing.T) {
+	sequence := uint32(3)
+	assignedStopID := "platform-B"
+
+	stopTime := StopTime{
+		StopID:       "scheduled-platform-A",
+		StopSequence: &sequence,
+	}
+
+	update := gtfs.StopTimeUpdate{
+		StopSequence:   &sequence,
+		AssignedStopID: &assignedStopID,
+	}
+
+	stopTime.update(&update, mt(1))
+
+	if stopTime.StopID != "scheduled-platform-A" {
+		t.Errorf(
+			"scheduled StopID = %q, want %q",
+			stopTime.StopID,
+			"scheduled-platform-A",
+		)
+	}
+
+	if stopTime.AssignedStopID == nil ||
+		*stopTime.AssignedStopID != assignedStopID {
+		t.Errorf("assigned StopID was not preserved")
+	}
+}
+
+func TestCreatePartitionSkipsUpdatesWithoutIdentity(t *testing.T) {
+	stopTimes := []StopTime{
+		{StopID: "A"},
+		{StopID: "B"},
+	}
+
+	updates := []gtfs.StopTimeUpdate{
+		{},
+	}
+
+	p := createPartition(stopTimes, updates)
+
+	if len(p.past) != 2 {
+		t.Errorf("got %d past stops, want 2", len(p.past))
+	}
+
+	if len(p.updated) != 0 {
+		t.Errorf("got %d updated stops, want 0", len(p.updated))
+	}
+
+	if len(p.new) != 0 {
+		t.Errorf("got %d new stops, want 0", len(p.new))
+	}
+}
+
+func TestCreatePartitionMatchesSequenceAndStopID(t *testing.T) {
+	sequence := uint32(2)
+
+	stopTimes := []StopTime{
+		{
+			StopID:       "B",
+			StopSequence: &sequence,
+		},
+	}
+
+	updates := []gtfs.StopTimeUpdate{
+		{
+			StopID:       ptr("B"),
+			StopSequence: &sequence,
+		},
+	}
+
+	p := createPartition(stopTimes, updates)
+
+	if len(p.updated) != 1 {
+		t.Fatalf("got %d updated stops, want 1", len(p.updated))
+	}
+}
+
+func TestCreatePartitionRejectsConflictingIdentity(t *testing.T) {
+	sequence1 := uint32(1)
+	sequence2 := uint32(2)
+
+	stopTimes := []StopTime{
+		{StopID: "A", StopSequence: &sequence1},
+		{StopID: "B", StopSequence: &sequence2},
+	}
+
+	updates := []gtfs.StopTimeUpdate{
+		{
+			StopID:       ptr("B"),
+			StopSequence: &sequence1,
+		},
+	}
+
+	p := createPartition(stopTimes, updates)
+
+	if len(p.updated) != 0 {
+		t.Fatalf("conflicting identity unexpectedly matched %d stops",
+			len(p.updated))
+	}
+
+	if len(p.new) != 1 {
+		t.Fatalf("got %d new stops, want 1", len(p.new))
+	}
+}

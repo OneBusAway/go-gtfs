@@ -39,6 +39,12 @@ var funcMap = template.FuncMap{
 			return ""
 		}
 	},
+	"NullableUint32": func(v *uint32) string {
+		if v == nil {
+			return ""
+		}
+		return fmt.Sprintf("%d", *v)
+	},
 }
 
 var tripsCsv *template.Template = template.Must(template.New("trips.csv.tmpl").Funcs(funcMap).Parse(tripsCsvTmpl))

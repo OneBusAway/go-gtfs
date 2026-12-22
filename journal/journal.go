@@ -288,13 +288,31 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 	// Match by StopSequence whenever both records provide it.
 	// Fall back to StopID only when that ID is unambiguous in both lists.
 	matches := func(existing StopTime, update gtfs.StopTimeUpdate) bool {
-		if existing.StopSequence != nil && update.StopSequence != nil {
-			return *existing.StopSequence == *update.StopSequence
+		updateHasStopID := update.StopID != nil &&
+			*update.StopID != ""
+
+		// Prefer StopSequence when both sides provide it.
+		if existing.StopSequence != nil &&
+			update.StopSequence != nil {
+
+			if *existing.StopSequence != *update.StopSequence {
+				return false
+			}
+
+			// If both IDs are known, they must agree.
+			if updateHasStopID &&
+				existing.StopID != "" &&
+				existing.StopID != *update.StopID {
+				return false
+			}
+
+			return true
 		}
 
-		if existing.StopID == "" ||
-			update.StopID == nil ||
-			*update.StopID == "" ||
+		// Fall back to StopID when sequence is unavailable
+		// on either side. Only allow unambiguous matches.
+		if !updateHasStopID ||
+			existing.StopID == "" ||
 			existing.StopID != *update.StopID {
 			return false
 		}
@@ -357,7 +375,8 @@ func (stopTime *StopTime) update(
 	feedCreatedAt time.Time,
 ) {
 	// Preserve previously known identity fields when an update omits them.
-	if stopTimeUpdate.StopID != nil {
+	if stopTimeUpdate.StopID != nil &&
+		*stopTimeUpdate.StopID != "" {
 		stopTime.StopID = *stopTimeUpdate.StopID
 	}
 
