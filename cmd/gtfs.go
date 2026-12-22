@@ -210,12 +210,13 @@ func formatTrip(trip gtfs.Trip, indent int, printStopTimes bool) string {
 		fmt.Fprintf(&b, "Stop times (%d):%s", len(trip.StopTimeUpdates), newLine)
 		for _, stopTime := range trip.StopTimeUpdates {
 			fmt.Fprintf(&b,
-				"  StopSeq %s  StopID %s  Arrival %s  Departure %s  NyctTrack %s%s",
+				"  StopSeq %s  StopID %s  Arrival %s  Departure %s  NyctTrack %s  AssignedStopID %s%s",
 				sc.Sprint(unPtrI(stopTime.StopSequence)),
 				sc.Sprint(unPtr(stopTime.StopID)),
 				unPtrT(stopTime.GetArrival().Time, sc),
 				unPtrT(stopTime.GetDeparture().Time, sc),
 				sc.Sprint(unPtr(stopTime.NyctTrack)),
+				sc.Sprint(unPtr(stopTime.AssignedStopID)),
 				newLine,
 			)
 		}
