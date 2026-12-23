@@ -3593,6 +3593,313 @@ func TestParseGtfsTimeToDuration(t *testing.T) {
 	}
 }
 
+func TestParseStatic_DuplicateCalendarDates(t *testing.T) {
+	const header = "service_id,date,exception_type"
+
+	duplicateWarning := func(
+		serviceID string,
+		date string,
+		firstType string,
+		duplicateType string,
+		firstRow int,
+		duplicateRow int,
+		row []string,
+	) warnings.StaticWarning {
+		return warnings.StaticWarning{
+			Kind: warnings.CalendarDateDuplicate{
+				ServiceID:              serviceID,
+				Date:                   date,
+				FirstExceptionType:     firstType,
+				DuplicateExceptionType: duplicateType,
+				FirstRowNumber:         firstRow,
+			},
+			File:          constants.CalendarDatesFile,
+			RowNumber:     duplicateRow,
+			RowContent:    row,
+			HeaderContent: []string{"service_id", "date", "exception_type"},
+		}
+	}
+
+	tests := []struct {
+		name         string
+		rows         []string
+		wantWarnings []warnings.StaticWarning
+		wantServices map[string]Service
+	}{
+		{
+			name: "duplicate added date",
+			rows: []string{
+				"service_id,20220504,1",
+				"service_id,20220504,1",
+			},
+			wantWarnings: []warnings.StaticWarning{
+				duplicateWarning(
+					"service_id",
+					"20220504",
+					"1",
+					"1",
+					1,
+					2,
+					[]string{"service_id", "20220504", "1"},
+				),
+			},
+			wantServices: map[string]Service{
+				"service_id": {
+					Id:         "service_id",
+					StartDate:  may4,
+					EndDate:    may7,
+					AddedDates: []time.Time{may4, may4},
+				},
+			},
+		},
+		{
+			name: "duplicate removed date",
+			rows: []string{
+				"service_id,20220504,2",
+				"service_id,20220504,2",
+			},
+			wantWarnings: []warnings.StaticWarning{
+				duplicateWarning(
+					"service_id",
+					"20220504",
+					"2",
+					"2",
+					1,
+					2,
+					[]string{"service_id", "20220504", "2"},
+				),
+			},
+			wantServices: map[string]Service{
+				"service_id": {
+					Id:           "service_id",
+					StartDate:    may4,
+					EndDate:      may7,
+					RemovedDates: []time.Time{may4, may4},
+				},
+			},
+		},
+		{
+			name: "added date followed by removed date",
+			rows: []string{
+				"service_id,20220504,1",
+				"service_id,20220504,2",
+			},
+			wantWarnings: []warnings.StaticWarning{
+				duplicateWarning(
+					"service_id",
+					"20220504",
+					"1",
+					"2",
+					1,
+					2,
+					[]string{"service_id", "20220504", "2"},
+				),
+			},
+			wantServices: map[string]Service{
+				"service_id": {
+					Id:           "service_id",
+					StartDate:    may4,
+					EndDate:      may7,
+					AddedDates:   []time.Time{may4},
+					RemovedDates: []time.Time{may4},
+				},
+			},
+		},
+		{
+			name: "removed date followed by added date",
+			rows: []string{
+				"service_id,20220504,2",
+				"service_id,20220504,1",
+			},
+			wantWarnings: []warnings.StaticWarning{
+				duplicateWarning(
+					"service_id",
+					"20220504",
+					"2",
+					"1",
+					1,
+					2,
+					[]string{"service_id", "20220504", "1"},
+				),
+			},
+			wantServices: map[string]Service{
+				"service_id": {
+					Id:           "service_id",
+					StartDate:    may4,
+					EndDate:      may7,
+					AddedDates:   []time.Time{may4},
+					RemovedDates: []time.Time{may4},
+				},
+			},
+		},
+		{
+			name: "same date with different service IDs",
+			rows: []string{
+				"service_id,20220504,1",
+				"other_service,20220504,2",
+			},
+			wantWarnings: nil,
+			wantServices: map[string]Service{
+				"service_id": {
+					Id:         "service_id",
+					StartDate:  may4,
+					EndDate:    may7,
+					AddedDates: []time.Time{may4},
+				},
+				"other_service": {
+					Id:           "other_service",
+					StartDate:    may4,
+					EndDate:      may4,
+					RemovedDates: []time.Time{may4},
+				},
+			},
+		},
+		{
+			name: "same service with different dates",
+			rows: []string{
+				"service_id,20220504,1",
+				"service_id,20220507,2",
+			},
+			wantWarnings: nil,
+			wantServices: map[string]Service{
+				"service_id": {
+					Id:           "service_id",
+					StartDate:    may4,
+					EndDate:      may7,
+					AddedDates:   []time.Time{may4},
+					RemovedDates: []time.Time{may7},
+				},
+			},
+		},
+		{
+			name: "multiple duplicates retain the first occurrence",
+			rows: []string{
+				"service_id,20220504,1",
+				"service_id,20220504,2",
+				"service_id,20220504,1",
+			},
+			wantWarnings: []warnings.StaticWarning{
+				duplicateWarning(
+					"service_id",
+					"20220504",
+					"1", // Original exception type
+					"2", // Second row's exception type
+					1,   // Original row number
+					2,   // Duplicate row number
+					[]string{"service_id", "20220504", "2"},
+				),
+				duplicateWarning(
+					"service_id",
+					"20220504",
+					"1", // Must still reference the original occurrence
+					"1", // Third row's exception type
+					1,   // Original row number, not row 2
+					3,   // Duplicate row number
+					[]string{"service_id", "20220504", "1"},
+				),
+			},
+			wantServices: map[string]Service{
+				"service_id": {
+					Id:           "service_id",
+					StartDate:    may4,
+					EndDate:      may7,
+					AddedDates:   []time.Time{may4, may4},
+					RemovedDates: []time.Time{may4},
+				},
+			},
+		},
+		{
+			name: "duplicate date with surrounding whitespace",
+			rows: []string{
+				"service_id,20220504,1",
+				"service_id, 20220504 ,2",
+			},
+			wantWarnings: []warnings.StaticWarning{
+				duplicateWarning(
+					"service_id",
+					"20220504",
+					"1",
+					"2",
+					1,
+					2,
+					[]string{"service_id", " 20220504 ", "2"},
+				),
+			},
+			wantServices: map[string]Service{
+				"service_id": {
+					Id:           "service_id",
+					StartDate:    may4,
+					EndDate:      may7,
+					AddedDates:   []time.Time{may4},
+					RemovedDates: []time.Time{may4},
+				},
+			},
+		},
+	}
+
+	servicesByID := func(static *Static) map[string]Service {
+		result := make(map[string]Service, len(static.Services))
+		for _, service := range static.Services {
+			result[service.Id] = service
+		}
+		return result
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			calendarDates := append([]string{header}, tc.rows...)
+
+			content := newZipBuilderWithDefaults().
+				add("calendar_dates.txt", calendarDates...).
+				build()
+
+			// Test normal parsing.
+			static, err := ParseStatic(content, ParseStaticOptions{})
+			if err != nil {
+				t.Fatalf("ParseStatic() error = %v", err)
+			}
+
+			if diff := cmp.Diff(tc.wantWarnings, static.Warnings); diff != "" {
+				t.Errorf(
+					"ParseStatic() warnings mismatch (-want +got):\n%s",
+					diff,
+				)
+			}
+
+			if diff := cmp.Diff(tc.wantServices, servicesByID(static)); diff != "" {
+				t.Errorf(
+					"ParseStatic() services mismatch (-want +got):\n%s",
+					diff,
+				)
+			}
+
+			// Test streaming parsing.
+			streamed, err := ParseStaticStream(
+				bytes.NewReader(content),
+				int64(len(content)),
+				ParseStaticOptions{},
+			)
+			if err != nil {
+				t.Fatalf("ParseStaticStream() error = %v", err)
+			}
+
+			if diff := cmp.Diff(tc.wantWarnings, streamed.Static.Warnings); diff != "" {
+				t.Errorf(
+					"ParseStaticStream() warnings mismatch (-got +want):\n%s",
+					diff,
+				)
+			}
+
+			if diff := cmp.Diff(tc.wantServices, servicesByID(streamed.Static)); diff != "" {
+				t.Errorf(
+					"ParseStaticStream() services mismatch (-got +want):\n%s",
+					diff,
+				)
+			}
+		})
+	}
+}
+
 func TestParseStatic_WarnsOnUnparsableStopTime(t *testing.T) {
 	content := newZipBuilder().
 		add("agency.txt", "agency_id,agency_name,agency_url,agency_timezone", "a1,Agency,https://example.com,America/Los_Angeles").

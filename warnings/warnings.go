@@ -82,6 +82,30 @@ func (w AgencyMissingValues) Error() string {
 	return fmt.Sprintf("agency %q is missing values %s", w.AgencyID, w.Columns)
 }
 
+// CalendarDateDuplicate is raised when a calendar_dates.txt row has the
+// same (service_id, date) pair as an earlier row.
+//
+// All rows are kept in the parsed service data. The warning reports the
+// duplicate without choosing precedence between their exception types.
+type CalendarDateDuplicate struct {
+	ServiceID              string
+	Date                   string
+	FirstExceptionType     string
+	DuplicateExceptionType string
+	FirstRowNumber         int
+}
+
+func (w CalendarDateDuplicate) Error() string {
+	return fmt.Sprintf(
+		"calendar_dates.txt has duplicate (service_id, date) pair (%q, %q): first row %d has exception_type %q; duplicate row has exception_type %q",
+		w.ServiceID,
+		w.Date,
+		w.FirstRowNumber,
+		w.FirstExceptionType,
+		w.DuplicateExceptionType,
+	)
+}
+
 // FileUnreadable is raised when an optional file that only adds to the feed,
 // such as feed_info.txt, cannot be read as CSV, for example because a row has
 // the wrong number of fields. Rows after the error are ignored, and the rest
