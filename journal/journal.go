@@ -184,13 +184,8 @@ func (trip *Trip) update(tripUpdate *gtfs.Trip, feedCreatedAt time.Time) {
 		return
 	}
 
-	// Validate stop identities before mutating trip state.
 	stopTimeUpdates := tripUpdate.StopTimeUpdates
 	p := createPartition(trip.StopTimes, stopTimeUpdates)
-
-	if p.invalid {
-		return
-	}
 
 	startTime := tripUpdate.ID.StartDate.Add(tripUpdate.ID.StartTime)
 	vehicle := tripUpdate.GetVehicle()
@@ -252,15 +247,11 @@ type partition struct {
 	past    []StopTime
 	updated []updated
 	new     []gtfs.StopTimeUpdate
-	invalid bool
 }
 
 func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partition {
-	// Ignore updates that contain neither a stop sequence nor a stop ID.
-	// Such updates cannot be associated with a scheduled stop.
+	// Filter out stop-time updates that cannot be safely processed.
 	validUpdates := make([]gtfs.StopTimeUpdate, 0, len(updates))
-
-	updateStopIDCounts := make(map[string]int)
 
 	for _, update := range updates {
 		hasStopID := update.StopID != nil && *update.StopID != ""
@@ -269,11 +260,11 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 
 		if hasAssignedStopID {
 			if update.StopSequence == nil {
-				return partition{invalid: true}
+				continue
 			}
 
 			if hasStopID && *update.StopID != *update.AssignedStopID {
-				return partition{invalid: true}
+				continue
 			}
 		}
 
@@ -281,11 +272,29 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 			continue
 		}
 
-		validUpdates = append(validUpdates, update)
+		// Reject contradictory scheduled stop identities individually.
+		if !hasAssignedStopID && hasStopID && update.StopSequence != nil {
+			conflicting := false
 
-		if hasStopID {
-			updateStopIDCounts[*update.StopID]++
+			for _, existing := range stopTimes {
+				if existing.StopSequence == nil ||
+					*existing.StopSequence != *update.StopSequence {
+					continue
+				}
+
+				if existing.StopID != "" &&
+					existing.StopID != *update.StopID {
+					conflicting = true
+					break
+				}
+			}
+
+			if conflicting {
+				continue
+			}
 		}
+
+		validUpdates = append(validUpdates, update)
 	}
 
 	if len(validUpdates) == 0 {
@@ -294,8 +303,7 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 		}
 	}
 
-	// Count existing stop IDs to identify cases where StopID matching
-	// would be ambiguous, such as a route that visits the same stop twice.
+	// Count existing stop IDs to identify ambiguous matches.
 	existingStopIDCounts := make(map[string]int)
 
 	for _, stopTime := range stopTimes {
@@ -304,31 +312,17 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 		}
 	}
 
-	// Reject updates where StopSequence identifies an existing scheduled
-	// stop but StopID identifies a different scheduled stop.
+	// Count accepted scheduled StopID updates only.
+	updateStopIDCounts := make(map[string]int)
+
 	for _, update := range validUpdates {
-		if update.StopSequence == nil ||
-			update.StopID == nil ||
-			*update.StopID == "" {
-			continue
-		}
+		hasAssignedStopID := update.AssignedStopID != nil &&
+			*update.AssignedStopID != ""
 
-		// AssignedStopID has separate identity semantics.
-		if update.AssignedStopID != nil &&
-			*update.AssignedStopID != "" {
-			continue
-		}
-
-		for _, existing := range stopTimes {
-			if existing.StopSequence == nil ||
-				*existing.StopSequence != *update.StopSequence {
-				continue
-			}
-
-			if existing.StopID != "" &&
-				existing.StopID != *update.StopID {
-				return partition{invalid: true}
-			}
+		if !hasAssignedStopID &&
+			update.StopID != nil &&
+			*update.StopID != "" {
+			updateStopIDCounts[*update.StopID]++
 		}
 	}
 
