@@ -707,7 +707,6 @@ func TestCreatePartitionSkipsAssignedStopUpdateWithoutSequence(t *testing.T) {
 }
 
 func TestNewTripInitializesWithInvalidStopIdentity(t *testing.T) {
-	sequence := uint32(1)
 
 	trip := Trip{}
 
@@ -726,8 +725,8 @@ func TestNewTripInitializesWithInvalidStopIdentity(t *testing.T) {
 		},
 		StopTimeUpdates: []gtfs.StopTimeUpdate{
 			{
-				StopID:       ptr("WRONG"),
-				StopSequence: &sequence,
+				StopID:         ptr("platform-A"),
+				AssignedStopID: ptr("platform-B"),
 			},
 		},
 	}
