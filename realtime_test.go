@@ -1503,3 +1503,55 @@ func TestParseRealtimeAssignedStopID(t *testing.T) {
 		t.Errorf("updates[2].AssignedStopID = %v, want nil", *updates[2].AssignedStopID)
 	}
 }
+
+func TestRealtimeVehicleCarriageDetails(t *testing.T) {
+	carriages := []*gtfsrt.VehiclePosition_CarriageDetails{
+		{Id: proto.String("front"), CarriageSequence: proto.Uint32(1), OccupancyStatus: gtfsrt.VehiclePosition_FULL.Enum()},
+		{Id: proto.String("rear"), CarriageSequence: proto.Uint32(2), OccupancyPercentage: proto.Int32(0)},
+	}
+	for _, tc := range []struct {
+		name   string
+		latest *gtfsrt.FeedEntity
+		want   []*gtfsrt.VehiclePosition_CarriageDetails
+	}{
+		{name: "preserve carriage order and presence", want: carriages},
+		{name: "clear carriages on a new position", latest: &gtfsrt.FeedEntity{
+			Id: proto.String("2"),
+			Vehicle: &gtfsrt.VehiclePosition{
+				Vehicle: &gtfsrt.VehicleDescriptor{Id: proto.String("train")},
+			},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entities := []*gtfsrt.FeedEntity{{
+				Id: proto.String("1"),
+				Vehicle: &gtfsrt.VehiclePosition{
+					Vehicle:              &gtfsrt.VehicleDescriptor{Id: proto.String("train")},
+					MultiCarriageDetails: carriages,
+				},
+			}}
+			if tc.latest != nil {
+				entities = append(entities, tc.latest)
+			}
+			raw, err := proto.Marshal(&gtfsrt.FeedMessage{
+				Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: proto.String("2.0")},
+				Entity: entities,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			realtime, err := gtfs.ParseRealtime(raw, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(realtime.Vehicles) != 1 {
+				t.Fatalf("got %d vehicles, want 1", len(realtime.Vehicles))
+			}
+			got := &gtfsrt.VehiclePosition{MultiCarriageDetails: realtime.Vehicles[0].MultiCarriageDetails}
+			want := &gtfsrt.VehiclePosition{MultiCarriageDetails: tc.want}
+			if !proto.Equal(want, got) {
+				t.Fatalf("got carriage details %v, want %v", got, want)
+			}
+		})
+	}
+}
