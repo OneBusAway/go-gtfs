@@ -632,3 +632,32 @@ func TestAssignedStopUpdateMatchesBySequenceWithoutStopID(t *testing.T) {
 		t.Error("assigned StopID was not stored")
 	}
 }
+
+func TestCreatePartitionMatchesRepeatedStopIDsAfterAnchor(t *testing.T) {
+	stopTimes := []StopTime{
+		{StopID: "A"},
+		{StopID: "B"},
+		{StopID: "C"},
+		{StopID: "A"},
+	}
+
+	updates := []gtfs.StopTimeUpdate{
+		{StopID: ptr("B")},
+		{StopID: ptr("C")},
+		{StopID: ptr("A")},
+	}
+
+	p := createPartition(stopTimes, updates)
+
+	if len(p.past) != 1 {
+		t.Fatalf("got %d past stops, want 1", len(p.past))
+	}
+
+	if len(p.updated) != 3 {
+		t.Fatalf("got %d updated stops, want 3", len(p.updated))
+	}
+
+	if len(p.new) != 0 {
+		t.Fatalf("got %d new stops, want 0", len(p.new))
+	}
+}

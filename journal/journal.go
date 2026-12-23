@@ -334,7 +334,11 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 
 	// Match by StopSequence whenever both records provide it.
 	// Fall back to StopID only when that ID is unambiguous in both lists.
-	matches := func(existing StopTime, update gtfs.StopTimeUpdate) bool {
+	matches := func(
+		existing StopTime,
+		update gtfs.StopTimeUpdate,
+		requireUniqueStopID bool,
+	) bool {
 		hasAssignedStopID := update.AssignedStopID != nil &&
 			*update.AssignedStopID != ""
 
@@ -372,6 +376,10 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 			return false
 		}
 
+		if !requireUniqueStopID {
+			return true
+		}
+
 		return existingStopIDCounts[existing.StopID] == 1 &&
 			updateStopIDCounts[existing.StopID] == 1
 	}
@@ -380,7 +388,7 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 	firstUpdatedStopTimeIndex := -1
 
 	for i, stopTime := range stopTimes {
-		if matches(stopTime, validUpdates[0]) {
+		if matches(stopTime, validUpdates[0], true) {
 			firstUpdatedStopTimeIndex = i
 			break
 		}
@@ -408,7 +416,7 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 		stopTime := &stopTimes[i]
 		update := &validUpdates[updateIndex]
 
-		if !matches(*stopTime, *update) {
+		if !matches(*stopTime, *update, false) {
 			break
 		}
 
