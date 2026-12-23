@@ -168,6 +168,18 @@ func (w StopTimeInvalidWindow) Error() string {
 	return fmt.Sprintf("stop time has an invalid pickup/drop-off window: %s", w.Reason)
 }
 
+// StopTimeInvalidTime is raised when a stop_times.txt row has a non-empty
+// arrival_time or departure_time that cannot be parsed as a GTFS time.
+// The cell is read as unset.
+type StopTimeInvalidTime struct {
+	Column string
+	Value  string
+}
+
+func (w StopTimeInvalidTime) Error() string {
+	return fmt.Sprintf("stop time has invalid %s %q; read as unset", w.Column, w.Value)
+}
+
 // LocationGroupUnknownStop is raised when location_group_stops.txt names a
 // stop that stops.txt does not define.
 type LocationGroupUnknownStop struct {

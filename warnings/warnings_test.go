@@ -17,6 +17,7 @@ func TestFlexWarningKindsHaveMessages(t *testing.T) {
 	}{
 		{StopTimeInvalidReference{Reason: "r"}, "stop time has an invalid reference: r"},
 		{StopTimeInvalidWindow{Reason: "r"}, "stop time has an invalid pickup/drop-off window: r"},
+		{StopTimeInvalidTime{Column: "arrival_time", Value: "10:75:00"}, `stop time has invalid arrival_time "10:75:00"; read as unset`},
 		{LocationGroupUnknownStop{GroupID: "g", StopID: "s"}, `location group "g" references unknown stop "s"`},
 		{LocationInvalidGeometry{LocationID: "l", Reason: "r"}, `location "l" has invalid geometry: r`},
 		{BookingRuleInvalid{BookingRuleID: "b", Reason: "r"}, `booking rule "b" is invalid: r`},

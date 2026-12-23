@@ -3861,14 +3861,14 @@ func TestParseStatic_DuplicateCalendarDates(t *testing.T) {
 
 			if diff := cmp.Diff(tc.wantWarnings, static.Warnings); diff != "" {
 				t.Errorf(
-					"ParseStatic() warnings mismatch (-got +want):\n%s",
+					"ParseStatic() warnings mismatch (-want +got):\n%s",
 					diff,
 				)
 			}
 
 			if diff := cmp.Diff(tc.wantServices, servicesByID(static)); diff != "" {
 				t.Errorf(
-					"ParseStatic() services mismatch (-got +want):\n%s",
+					"ParseStatic() services mismatch (-want +got):\n%s",
 					diff,
 				)
 			}
@@ -3898,4 +3898,53 @@ func TestParseStatic_DuplicateCalendarDates(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseStatic_WarnsOnUnparsableStopTime(t *testing.T) {
+	content := newZipBuilder().
+		add("agency.txt", "agency_id,agency_name,agency_url,agency_timezone", "a1,Agency,https://example.com,America/Los_Angeles").
+		add("stops.txt", "stop_id,stop_name", "s1,Stop 1", "s2,Stop 2", "s3,Stop 3").
+		add("routes.txt", "route_id,agency_id,route_short_name,route_type", "r1,a1,1,3").
+		add("calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date", "svc1,1,1,1,1,1,1,1,20260101,20261231").
+		add("trips.txt", "route_id,service_id,trip_id", "r1,svc1,t1").
+		add("stop_times.txt", "trip_id,stop_id,stop_sequence,arrival_time,departure_time",
+			"t1,s1,1,08:00:00,08:00:00",
+			"t1,s2,2,10:75:00, ",
+			"t1,s3,3,08:20:00,bad",
+		).
+		build()
+
+	wantWarnings := []warnings.StaticWarningKind{
+		warnings.StopTimeInvalidTime{Column: "arrival_time", Value: "10:75:00"},
+		warnings.StopTimeInvalidTime{Column: "departure_time", Value: "bad"},
+	}
+
+	check := func(name string, static *Static) {
+		t.Helper()
+		var gotWarnings []warnings.StaticWarningKind
+		for _, w := range static.Warnings {
+			gotWarnings = append(gotWarnings, w.Kind)
+		}
+		if diff := cmp.Diff(wantWarnings, gotWarnings); diff != "" {
+			t.Errorf("%s warnings mismatch (-want +got):\n%s", name, diff)
+		}
+		if len(static.Trips) != 1 || len(static.Trips[0].StopTimes) != 3 {
+			t.Fatalf("%s unexpected trips/stop times: %+v", name, static.Trips)
+		}
+		s2 := static.Trips[0].StopTimes[1]
+		if s2.ArrivalTime != 8*time.Hour+10*time.Minute || s2.DepartureTime != 8*time.Hour+10*time.Minute {
+			t.Errorf("%s s2 times = (%v, %v), want (8h10m, 8h10m)", name, s2.ArrivalTime, s2.DepartureTime)
+		}
+		s3 := static.Trips[0].StopTimes[2]
+		if s3.ArrivalTime != 8*time.Hour+20*time.Minute || s3.DepartureTime != 8*time.Hour+20*time.Minute {
+			t.Errorf("%s s3 times = (%v, %v), want (8h20m, 8h20m)", name, s3.ArrivalTime, s3.DepartureTime)
+		}
+	}
+
+	static, err := ParseStatic(content, ParseStaticOptions{})
+	if err != nil {
+		t.Fatalf("ParseStatic() error = %v", err)
+	}
+	check("ParseStatic", static)
+	check("ParseStaticStream", streamedStatic(t, content, ParseStaticOptions{}))
 }

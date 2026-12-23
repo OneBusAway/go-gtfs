@@ -1782,12 +1782,15 @@ func checkWindowUsage(windowed bool, place stopTimePlace, arrivalRaw, departureR
 }
 
 // parseArrivalDeparture parses the two time cells, copying whichever is
-// present into the one that is missing.
-func parseArrivalDeparture(arrivalRaw, departureRaw string) (arrival, departure time.Duration) {
+// present into the one that is missing, and reports whether either non-empty
+// cell could not be parsed.
+func parseArrivalDeparture(arrivalRaw, departureRaw string) (arrival, departure time.Duration, arrivalInvalid, departureInvalid bool) {
 	arrival, arrivalOk := parseGtfsTimeToDuration(arrivalRaw)
 	departure, departureOk := parseGtfsTimeToDuration(departureRaw)
+	arrivalInvalid = !arrivalOk && strings.TrimSpace(arrivalRaw) != ""
+	departureInvalid = !departureOk && strings.TrimSpace(departureRaw) != ""
 	if !arrivalOk && !departureOk {
-		return missingTime, missingTime
+		return missingTime, missingTime, arrivalInvalid, departureInvalid
 	}
 	if !departureOk {
 		departure = arrival
@@ -1795,7 +1798,7 @@ func parseArrivalDeparture(arrivalRaw, departureRaw string) (arrival, departure 
 	if !arrivalOk {
 		arrival = departure
 	}
-	return arrival, departure
+	return arrival, departure, arrivalInvalid, departureInvalid
 }
 
 func parseScheduledStopTimes(csv *csv.File, static *Static, stopIdToStop map[string]*Stop) []warnings.StaticWarning {
@@ -1931,7 +1934,13 @@ func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
 		r.warn(warnings.StopTimeInvalidReference{Reason: reason})
 	}
 
-	arrival, departure := parseArrivalDeparture(arrivalRaw, departureRaw)
+	arrival, departure, arrivalInvalid, departureInvalid := parseArrivalDeparture(arrivalRaw, departureRaw)
+	if arrivalInvalid {
+		r.warn(warnings.StopTimeInvalidTime{Column: "arrival_time", Value: arrivalRaw})
+	}
+	if departureInvalid {
+		r.warn(warnings.StopTimeInvalidTime{Column: "departure_time", Value: departureRaw})
+	}
 	shapeDistTraveled := parseFiniteFloat64(r.shapeDistanceTraveledColumn.Read())
 	if shapeDistTraveled != nil {
 		r.hasShapeDistances = true
