@@ -396,3 +396,91 @@ func TestInterpolateStopTimesByShapeDist_NonFiniteDistanceFallsBack(t *testing.T
 		})
 	}
 }
+
+func TestInterpolateStopTimesByShapeDist_RequiresStrictlyIncreasingDistances(t *testing.T) {
+	f := func(v float64) *float64 {
+		return &v
+	}
+
+	tests := []struct {
+		name      string
+		distances [4]float64
+		want      [2]time.Duration
+	}{
+		{
+			name:      "increasing distances use shape interpolation",
+			distances: [4]float64{0, 300, 700, 1000},
+			want: [2]time.Duration{
+				dur("08:18:00"),
+				dur("08:42:00"),
+			},
+		},
+		{
+			name:      "decreasing intermediate distance falls back to even",
+			distances: [4]float64{0, 700, 300, 1000},
+			want: [2]time.Duration{
+				dur("08:20:00"),
+				dur("08:40:00"),
+			},
+		},
+		{
+			name:      "repeated intermediate distance falls back to even",
+			distances: [4]float64{0, 300, 300, 1000},
+			want: [2]time.Duration{
+				dur("08:20:00"),
+				dur("08:40:00"),
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			st := []ScheduledStopTime{
+				{
+					StopSequence:          1,
+					ArrivalTime:           dur("08:00:00"),
+					DepartureTime:         dur("08:00:00"),
+					ShapeDistanceTraveled: f(tc.distances[0]),
+				},
+				{
+					StopSequence:          2,
+					ArrivalTime:           missingTime,
+					DepartureTime:         missingTime,
+					ShapeDistanceTraveled: f(tc.distances[1]),
+				},
+				{
+					StopSequence:          3,
+					ArrivalTime:           missingTime,
+					DepartureTime:         missingTime,
+					ShapeDistanceTraveled: f(tc.distances[2]),
+				},
+				{
+					StopSequence:          4,
+					ArrivalTime:           dur("09:00:00"),
+					DepartureTime:         dur("09:00:00"),
+					ShapeDistanceTraveled: f(tc.distances[3]),
+				},
+			}
+
+			got := interpolateStopTimesByShapeDist(st)
+
+			for i := 1; i <= 2; i++ {
+				want := tc.want[i-1]
+
+				if got[i].ArrivalTime != want {
+					t.Errorf(
+						"stop %d arrival = %v, want %v",
+						i+1, got[i].ArrivalTime, want,
+					)
+				}
+
+				if got[i].DepartureTime != want {
+					t.Errorf(
+						"stop %d departure = %v, want %v",
+						i+1, got[i].DepartureTime, want,
+					)
+				}
+			}
+		})
+	}
+}

@@ -125,9 +125,8 @@ func gapShapeDistances(gap []ScheduledStopTime) ([]float64, bool) {
 		}
 		dists[i] = d
 	}
-	first, last := dists[0], dists[len(dists)-1]
-	for _, d := range dists[1 : len(dists)-1] {
-		if d < first || d > last {
+	for i := 1; i < len(dists); i++ {
+		if dists[i] <= dists[i-1] {
 			return nil, false
 		}
 	}
