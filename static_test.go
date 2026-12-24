@@ -3965,6 +3965,18 @@ func TestParseStatic_ValidatesFrequencyExactTimes(t *testing.T) {
 
 	wantFrequencies := []Frequency{
 		{
+			StartTime:  8 * time.Hour,
+			EndTime:    9 * time.Hour,
+			Headway:    10 * time.Minute,
+			ExactTimes: FrequencyBased,
+		},
+		{
+			StartTime:  9 * time.Hour,
+			EndTime:    10 * time.Hour,
+			Headway:    10 * time.Minute,
+			ExactTimes: FrequencyBased,
+		},
+		{
 			StartTime:  10 * time.Hour,
 			EndTime:    11 * time.Hour,
 			Headway:    10 * time.Minute,

@@ -2508,19 +2508,13 @@ func parseFrequencies(
 		rawExactTimes := exactTimesColumn.Read()
 
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf(
-				"Skipping frequency because of missing keys %s",
-				missingKeys,
-			)
+			log.Printf("Skipping frequency because of missing keys %s", missingKeys)
 			continue
 		}
 
 		scheduledTripOrNil := tripIDToScheduledTrip[tripID]
 		if scheduledTripOrNil == nil {
-			log.Printf(
-				"Skipping frequency because of missing trip %s",
-				tripID,
-			)
+			log.Printf("Skipping frequency because of missing trip %s", tripID)
 			continue
 		}
 
@@ -2530,15 +2524,13 @@ func parseFrequencies(
 			continue
 		}
 
-		startTimeDuration, startTimeDurationOk :=
-			parseGtfsTimeToDuration(startTime)
+		startTimeDuration, startTimeDurationOk := parseGtfsTimeToDuration(startTime)
 		if !startTimeDurationOk {
 			log.Print("Skipping frequency because of invalid start_time")
 			continue
 		}
 
-		endTimeDuration, endTimeDurationOk :=
-			parseGtfsTimeToDuration(endTime)
+		endTimeDuration, endTimeDurationOk := parseGtfsTimeToDuration(endTime)
 		if !endTimeDurationOk {
 			log.Print("Skipping frequency because of invalid end_time")
 			continue
@@ -2553,7 +2545,6 @@ func parseFrequencies(
 					Value:  rawExactTimes,
 				},
 			))
-			continue
 		}
 
 		frequency := Frequency{
@@ -2563,10 +2554,7 @@ func parseFrequencies(
 			ExactTimes: exactTimes,
 		}
 
-		scheduledTripOrNil.Frequencies = append(
-			scheduledTripOrNil.Frequencies,
-			frequency,
-		)
+		scheduledTripOrNil.Frequencies = append(scheduledTripOrNil.Frequencies, frequency)
 	}
 
 	return w
