@@ -3948,3 +3948,103 @@ func TestParseStatic_WarnsOnUnparsableStopTime(t *testing.T) {
 	check("ParseStatic", static)
 	check("ParseStaticStream", streamedStatic(t, content, ParseStaticOptions{}))
 }
+
+func TestParseStatic_ValidatesFrequencyExactTimes(t *testing.T) {
+	const header = "trip_id,start_time,end_time,headway_secs,exact_times"
+
+	content := newZipBuilderWithDefaults().
+		add(
+			"frequencies.txt",
+			header,
+			"trip_id,08:00:00,09:00:00,600,2",
+			"trip_id,09:00:00,10:00:00,600,abc",
+			"trip_id,10:00:00,11:00:00,600,",
+			"trip_id,11:00:00,12:00:00,900,1",
+		).
+		build()
+
+	wantFrequencies := []Frequency{
+		{
+			StartTime:  8 * time.Hour,
+			EndTime:    9 * time.Hour,
+			Headway:    10 * time.Minute,
+			ExactTimes: FrequencyBased,
+		},
+		{
+			StartTime:  9 * time.Hour,
+			EndTime:    10 * time.Hour,
+			Headway:    10 * time.Minute,
+			ExactTimes: FrequencyBased,
+		},
+		{
+			StartTime:  10 * time.Hour,
+			EndTime:    11 * time.Hour,
+			Headway:    10 * time.Minute,
+			ExactTimes: FrequencyBased,
+		},
+		{
+			StartTime:  11 * time.Hour,
+			EndTime:    12 * time.Hour,
+			Headway:    15 * time.Minute,
+			ExactTimes: ScheduleBased,
+		},
+	}
+
+	wantWarnings := []warnings.StaticWarning{
+		{
+			Kind: warnings.FrequencyInvalidExactTimes{
+				TripID: "trip_id",
+				Value:  "2",
+			},
+			File:          constants.FrequenciesFile,
+			RowNumber:     1,
+			RowContent:    []string{"trip_id", "08:00:00", "09:00:00", "600", "2"},
+			HeaderContent: []string{"trip_id", "start_time", "end_time", "headway_secs", "exact_times"},
+		},
+		{
+			Kind: warnings.FrequencyInvalidExactTimes{
+				TripID: "trip_id",
+				Value:  "abc",
+			},
+			File:          constants.FrequenciesFile,
+			RowNumber:     2,
+			RowContent:    []string{"trip_id", "09:00:00", "10:00:00", "600", "abc"},
+			HeaderContent: []string{"trip_id", "start_time", "end_time", "headway_secs", "exact_times"},
+		},
+	}
+
+	check := func(name string, static *Static) {
+		t.Helper()
+
+		if len(static.Trips) != 1 {
+			t.Fatalf("%s: got %d trips, want 1", name, len(static.Trips))
+		}
+
+		if diff := cmp.Diff(wantFrequencies, static.Trips[0].Frequencies); diff != "" {
+			t.Errorf(
+				"%s: frequencies mismatch (-want +got):\n%s",
+				name,
+				diff,
+			)
+		}
+
+		if diff := cmp.Diff(wantWarnings, static.Warnings); diff != "" {
+			t.Errorf(
+				"%s: warnings mismatch (-want +got):\n%s",
+				name,
+				diff,
+			)
+		}
+	}
+
+	static, err := ParseStatic(content, ParseStaticOptions{})
+	if err != nil {
+		t.Fatalf("ParseStatic() error = %v", err)
+	}
+	check("ParseStatic", static)
+
+	check(
+		"ParseStaticStream",
+		streamedStatic(t, content, ParseStaticOptions{}),
+	)
+}
