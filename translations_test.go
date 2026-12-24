@@ -1,6 +1,7 @@
 package gtfs
 
 import (
+	"strconv"
 	"testing"
 	"unsafe"
 
@@ -212,4 +213,37 @@ func TestParseTranslations_FeedInfoWithoutRows(t *testing.T) {
 		}
 	}
 	t.Errorf("no TranslationsWithoutFeedInfo warning in %v", static.Warnings)
+}
+
+func TestStopTimeTranslationUsesParsedSequence(t *testing.T) {
+	for _, sequence := range []string{"3", "003"} {
+		t.Run(sequence, func(t *testing.T) {
+			data := newZipBuilderWithDefaults().
+				add("agency.txt", "agency_id,agency_name,agency_url,agency_timezone", "metro,Metro,https://example.com,UTC").
+				add("stops.txt", "stop_id,stop_name,stop_lat,stop_lon", "a,First,47.60,-122.30", "b,Middle,47.61,-122.30", "c,Last,47.62,-122.30").
+				add("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence,stop_headsign",
+					"trip_id,08:00:00,08:00:00,a,"+sequence+",Central",
+					"trip_id,08:10:00,08:10:00,b,10,Central",
+					"trip_id,08:20:00,08:20:00,c,20,Central").
+				add("translations.txt", "table_name,field_name,language,translation,record_id,record_sub_id,field_value",
+					"stop_times,stop_headsign,sv,Centrum express,trip_id,"+sequence+",",
+					"stop_times,stop_headsign,sv,Centrum,,,Central").build()
+			feed, err := ParseStatic(data, ParseStaticOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(feed.Trips) != 1 || len(feed.Trips[0].StopTimes) != 3 {
+				t.Fatalf("expected the scheduled trip and its three stop times, got %+v", feed.Trips)
+			}
+			stopTime := feed.Trips[0].StopTimes[0]
+			translator := NewTranslator(feed.Translations)
+			got, ok := translator.Translate(TranslationLookup{
+				TableName: "stop_times", FieldName: "stop_headsign", Language: "sv",
+				RecordId: feed.Trips[0].ID, RecordSubId: strconv.Itoa(stopTime.StopSequence), FieldValue: stopTime.Headsign,
+			})
+			if got != "Centrum express" || !ok {
+				t.Errorf("got %q, %t, want the stop-specific translation before the fallback", got, ok)
+			}
+		})
+	}
 }
