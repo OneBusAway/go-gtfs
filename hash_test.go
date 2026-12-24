@@ -538,6 +538,25 @@ func combinations(m []modifier) [][2]modifier {
 	return c
 }
 
+func TestHashTripProperties(t *testing.T) {
+	first := &gtfsrt.TripUpdate_TripProperties{
+		TripId: ptr("run-1"), StartDate: ptr("20261224"), StartTime: ptr("08:00:00"),
+	}
+	second := &gtfsrt.TripUpdate_TripProperties{
+		TripId: ptr("run-2"), StartDate: first.StartDate, StartTime: first.StartTime,
+	}
+	digest := func(properties *gtfsrt.TripUpdate_TripProperties) uint64 {
+		trip := mkTrip(0)
+		trip.TripProperties = properties
+		h := fnv.New64a()
+		trip.Hash(h)
+		return h.Sum64()
+	}
+	if digest(first) == digest(second) || digest(first) == digest(nil) {
+		t.Fatal("trip hash did not reflect changed trip properties")
+	}
+}
+
 func TestHashVehicleCarriageDetails(t *testing.T) {
 	front := &gtfsrt.VehiclePosition_CarriageDetails{
 		Id: ptr("front"), CarriageSequence: ptr(uint32(1)), OccupancyPercentage: ptr(int32(0)),

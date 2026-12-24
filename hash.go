@@ -68,6 +68,14 @@ func (h *hasher) trip(t *Trip) {
 			hashNumberPtr(h, event.Uncertainty)
 		}
 	}
+	props := t.TripProperties
+	h.number(props == nil)
+	if props != nil {
+		h.stringPtr(props.TripId)
+		h.stringPtr(props.StartDate)
+		h.stringPtr(props.StartTime)
+		h.stringPtr(props.ShapeId)
+	}
 }
 
 func (h *hasher) vehicle(v *Vehicle) {

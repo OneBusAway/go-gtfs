@@ -6,10 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/OneBusAway/go-gtfs"
 	"github.com/OneBusAway/go-gtfs/extensions/nycttrips"
+	gtfsrt "github.com/OneBusAway/go-gtfs/proto"
 )
 
 type Journal struct {
@@ -124,6 +127,34 @@ func (s *DirectoryGtfsrtSource) Next() *gtfs.Realtime {
 	}
 }
 
+func journalTripIdentity(update *gtfs.Trip, feedTime time.Time) (uid, id string, start time.Time) {
+	properties := update.TripProperties
+	if runID := properties.GetTripId(); update.ID.ScheduleRelationship == gtfsrt.TripDescriptor_DUPLICATED && runID != "" {
+		location := feedTime.Location()
+		if !update.ID.StartDate.IsZero() {
+			location = update.ID.StartDate.Location()
+		}
+		date, dateErr := time.ParseInLocation("20060102", properties.GetStartDate(), location)
+		hours, remainder, _ := strings.Cut(properties.GetStartTime(), ":")
+		h, hourErr := strconv.Atoi(hours)
+		minutesSeconds, timeErr := time.Parse("04:05", remainder)
+		if dateErr == nil && len(hours) == 2 && hourErr == nil && h >= 0 && timeErr == nil {
+			offset := time.Duration(h)*time.Hour + time.Duration(minutesSeconds.Minute())*time.Minute +
+				time.Duration(minutesSeconds.Second())*time.Second
+			uid := "duplicate:" + properties.GetStartDate() + "/" + properties.GetStartTime() + "/" + runID
+			return uid, runID, date.Add(offset)
+		}
+	}
+
+	start = update.ID.StartDate.Add(update.ID.StartTime)
+	id = update.ID.ID
+	suffix := id
+	if len(id) >= 6 {
+		suffix = id[6:]
+	}
+	return fmt.Sprintf("%d%s", start.Unix(), suffix), id, start
+}
+
 func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
 	trips := map[string]*Trip{}
 	activeTrips := map[string]bool{}
@@ -133,8 +164,7 @@ func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
 		createdAt := feedMessage.CreatedAt
 		newActiveTrips := map[string]bool{}
 		for _, tripUpdate := range feedMessage.Trips {
-			startTime := tripUpdate.ID.StartDate.Add(tripUpdate.ID.StartTime)
-			tripUID := fmt.Sprintf("%d%s", startTime.Unix(), tripUpdate.ID.ID[6:])
+			tripUID, _, _ := journalTripIdentity(&tripUpdate, createdAt)
 			if existingTrip, ok := trips[tripUID]; ok {
 				existingTrip.update(&tripUpdate, createdAt)
 			} else {
@@ -187,14 +217,11 @@ func (trip *Trip) update(tripUpdate *gtfs.Trip, feedCreatedAt time.Time) {
 	stopTimeUpdates := tripUpdate.StopTimeUpdates
 	p := createPartition(trip.StopTimes, stopTimeUpdates)
 
-	startTime := tripUpdate.ID.StartDate.Add(tripUpdate.ID.StartTime)
 	vehicle := tripUpdate.GetVehicle()
 
-	trip.TripUID = fmt.Sprintf("%d%s", startTime.Unix(), tripUpdate.ID.ID[6:])
-	trip.TripID = tripUpdate.ID.ID
+	trip.TripUID, trip.TripID, trip.StartTime = journalTripIdentity(tripUpdate, feedCreatedAt)
 	trip.RouteID = tripUpdate.ID.RouteID
 	trip.DirectionID = tripUpdate.ID.DirectionID
-	trip.StartTime = tripUpdate.ID.StartDate.Add(tripUpdate.ID.StartTime)
 	trip.VehicleID = vehicle.GetID().ID
 	trip.IsAssigned = trip.IsAssigned || tripUpdate.Vehicle != nil
 

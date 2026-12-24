@@ -1504,6 +1504,54 @@ func TestParseRealtimeAssignedStopID(t *testing.T) {
 	}
 }
 
+func TestRealtimeKeepsDistinctDuplicateRuns(t *testing.T) {
+	first := &gtfsrt.TripUpdate_TripProperties{
+		TripId: proto.String("run-1"), StartDate: proto.String("20261224"), StartTime: proto.String("08:00:00"),
+	}
+	second := &gtfsrt.TripUpdate_TripProperties{
+		TripId: proto.String("run-2"), StartDate: proto.String("20261224"), StartTime: proto.String("09:00:00"),
+	}
+	entity := func(id string, properties *gtfsrt.TripUpdate_TripProperties, delay int32) *gtfsrt.FeedEntity {
+		return &gtfsrt.FeedEntity{Id: proto.String(id), TripUpdate: &gtfsrt.TripUpdate{
+			Trip: &gtfsrt.TripDescriptor{
+				TripId: proto.String("template"), ScheduleRelationship: gtfsrt.TripDescriptor_DUPLICATED.Enum(),
+			},
+			TripProperties: properties,
+			Delay:          proto.Int32(delay),
+		}}
+	}
+	raw, err := proto.Marshal(&gtfsrt.FeedMessage{
+		Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: proto.String("2.0")},
+		Entity: []*gtfsrt.FeedEntity{
+			entity("first-original", first, 1),
+			entity("second", second, 2),
+			entity("first-latest", first, 3),
+			entity("legacy", nil, 4),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	realtime, err := gtfs.ParseRealtime(raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(realtime.Trips) != 3 {
+		t.Fatalf("got %d trips, want two duplicate runs and one legacy update", len(realtime.Trips))
+	}
+	for i, tc := range []struct {
+		properties *gtfsrt.TripUpdate_TripProperties
+		delay      time.Duration
+	}{{second, 2 * time.Second}, {first, 3 * time.Second}, {nil, 4 * time.Second}} {
+		got := realtime.Trips[i]
+		if got.ID.ID != "template" || !proto.Equal(got.TripProperties, tc.properties) ||
+			got.Delay == nil || *got.Delay != tc.delay {
+			t.Errorf("trip %d has properties %v and delay %v, want %v and %v",
+				i, got.TripProperties, got.Delay, tc.properties, tc.delay)
+		}
+	}
+}
+
 func TestRealtimeVehicleCarriageDetails(t *testing.T) {
 	carriages := []*gtfsrt.VehiclePosition_CarriageDetails{
 		{Id: proto.String("front"), CarriageSequence: proto.Uint32(1), OccupancyStatus: gtfsrt.VehiclePosition_FULL.Enum()},
@@ -1551,6 +1599,88 @@ func TestRealtimeVehicleCarriageDetails(t *testing.T) {
 			want := &gtfsrt.VehiclePosition{MultiCarriageDetails: tc.want}
 			if !proto.Equal(want, got) {
 				t.Fatalf("got carriage details %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestRealtimeLinksDuplicateRunVehicles(t *testing.T) {
+	descriptor := &gtfsrt.TripDescriptor{
+		TripId: proto.String("template"), ScheduleRelationship: gtfsrt.TripDescriptor_DUPLICATED.Enum(),
+	}
+	update := func(run, vehicle string) *gtfsrt.FeedEntity {
+		tu := &gtfsrt.TripUpdate{
+			Trip: descriptor,
+			TripProperties: &gtfsrt.TripUpdate_TripProperties{
+				TripId: proto.String(run), StartDate: proto.String("20261224"), StartTime: proto.String("08:00:00"),
+			},
+		}
+		if vehicle != "" {
+			tu.Vehicle = &gtfsrt.VehicleDescriptor{Id: proto.String(vehicle)}
+		}
+		return &gtfsrt.FeedEntity{Id: proto.String(run), TripUpdate: tu}
+	}
+	position := func(vehicle, tripID string) *gtfsrt.FeedEntity {
+		positionTrip := proto.CloneOf(descriptor)
+		positionTrip.TripId = proto.String(tripID)
+		return &gtfsrt.FeedEntity{Id: proto.String("pos-" + vehicle), Vehicle: &gtfsrt.VehiclePosition{
+			Trip: positionTrip, Vehicle: &gtfsrt.VehicleDescriptor{Id: proto.String(vehicle)},
+			Position: &gtfsrt.Position{Latitude: proto.Float32(47), Longitude: proto.Float32(-122)},
+		}}
+	}
+	alert := &gtfsrt.FeedEntity{Id: proto.String("alert"), Alert: &gtfsrt.Alert{
+		InformedEntity: []*gtfsrt.EntitySelector{{Trip: descriptor}},
+	}}
+	for _, tc := range []struct {
+		name       string
+		entities   []*gtfsrt.FeedEntity
+		trips      int
+		links      map[string]string
+		noPosition string
+	}{
+		{"sole run", []*gtfsrt.FeedEntity{position("V", "template"), alert, update("run-1", "")}, 1, map[string]string{"V": "run-1"}, ""},
+		{"named runs", []*gtfsrt.FeedEntity{position("V2", "template"), update("run-1", "V1"), alert, update("run-2", "V2"), position("V1", "template")}, 2, map[string]string{"V1": "run-1", "V2": "run-2"}, ""},
+		{"ambiguous position", []*gtfsrt.FeedEntity{update("run-1", ""), update("run-2", ""), position("V", "template")}, 3, map[string]string{"V": ""}, ""},
+		{"position names run ID", []*gtfsrt.FeedEntity{position("V", "run-1"), update("run-1", "")}, 1, map[string]string{"V": "run-1"}, ""},
+		{"superseded assignment", []*gtfsrt.FeedEntity{update("run-1", "V"), position("V", "template"), update("run-1", "V2"), update("run-2", "V"), position("V2", "template")}, 2, map[string]string{"V": "run-2", "V2": "run-1"}, ""},
+		{"same vehicle on two runs", []*gtfsrt.FeedEntity{update("run-1", "V"), update("run-2", "V"), position("V", "run-1")}, 2, map[string]string{"V": "run-1"}, "run-2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := proto.Marshal(&gtfsrt.FeedMessage{
+				Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: proto.String("2.0")}, Entity: tc.entities,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := gtfs.ParseRealtime(raw, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(parsed.Trips) != tc.trips || len(parsed.Vehicles) != len(tc.links) {
+				t.Fatalf("got %d trips and %d vehicles, want %d trips and %d vehicles", len(parsed.Trips), len(parsed.Vehicles), tc.trips, len(tc.links))
+			}
+			for _, v := range parsed.Vehicles {
+				want, ok := tc.links[v.ID.ID]
+				if !ok || v.Position == nil || v.Trip == nil || v.Trip.TripProperties.GetTripId() != want {
+					t.Errorf("vehicle %q did not retain its position and link to run %q", v.ID.ID, want)
+				}
+			}
+			for _, trip := range parsed.Trips {
+				run := trip.TripProperties.GetTripId()
+				if run != "" && trip.ID.ID != descriptor.GetTripId() {
+					t.Errorf("run %q lost its template descriptor: %q", run, trip.ID.ID)
+				}
+				if run != "" && run == tc.noPosition {
+					v := trip.Vehicle
+					if v == nil || v.ID.ID != "V" || v.Position != nil || v.Trip == nil || v.Trip.TripProperties.GetTripId() != run {
+						t.Errorf("run %q must keep its assignment without the other run's position", run)
+					}
+				}
+				for vehicle, want := range tc.links {
+					if run == want && (trip.Vehicle == nil || trip.Vehicle.ID.ID != vehicle || trip.Vehicle.Position == nil) {
+						t.Errorf("run %q did not link back to positioned vehicle %q", run, vehicle)
+					}
+				}
 			}
 		})
 	}

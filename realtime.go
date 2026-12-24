@@ -27,6 +27,11 @@ type Trip struct {
 	ID              TripID
 	StopTimeUpdates []StopTimeUpdate
 
+	// TripProperties is the metadata supplied by TripUpdate.trip_properties.
+	// For a duplicated run, ID identifies the static template and these
+	// properties identify the new run.
+	TripProperties *gtfsrt.TripUpdate_TripProperties
+
 	Vehicle *Vehicle
 
 	Delay *time.Duration
@@ -297,6 +302,151 @@ func (opts *ParseRealtimeOptions) timezoneOrUTC() *time.Location {
 	return time.UTC
 }
 
+// realtimeTripKey retains the descriptor while distinguishing duplicate runs.
+type realtimeTripKey struct {
+	descriptor TripID
+	tripID     string
+	startDate  string
+	startTime  string
+}
+
+func tripKey(trip Trip) realtimeTripKey {
+	key := realtimeTripKey{descriptor: trip.ID}
+	if trip.ID.ScheduleRelationship == gtfsrt.TripDescriptor_DUPLICATED {
+		key.tripID = trip.TripProperties.GetTripId()
+		key.startDate = trip.TripProperties.GetStartDate()
+		key.startTime = trip.TripProperties.GetStartTime()
+	}
+	return key
+}
+
+// duplicateRunMatch distinguishes one known run from several candidates.
+type duplicateRunMatch struct {
+	key       realtimeTripKey
+	ambiguous bool
+}
+
+func (match duplicateRunMatch) with(key realtimeTripKey) duplicateRunMatch {
+	if match.key == (realtimeTripKey{}) {
+		return duplicateRunMatch{key: key}
+	}
+	match.ambiguous = match.ambiguous || match.key != key
+	return match
+}
+
+type duplicateRuns struct {
+	descriptor duplicateRunMatch
+	byVehicle  map[string]duplicateRunMatch
+}
+
+type duplicateRunReport struct {
+	entityIndex int
+	vehicleID   string
+}
+
+type duplicateRunIndex struct {
+	reports    map[realtimeTripKey]duplicateRunReport
+	byTemplate map[TripID]*duplicateRuns
+	byRunID    map[string][]realtimeTripKey
+}
+
+// indexDuplicateRuns resolves only the final report for each run, regardless
+// of whether positions occur before or after it in the message.
+func indexDuplicateRuns(entities []*gtfsrt.FeedEntity, skip []bool, opts *ParseRealtimeOptions) duplicateRunIndex {
+	var index duplicateRunIndex
+	for i, entity := range entities {
+		update := entity.GetTripUpdate()
+		descriptor, properties := update.GetTrip(), update.GetTripProperties()
+		if skip[i] || descriptor.GetScheduleRelationship() != gtfsrt.TripDescriptor_DUPLICATED || properties == nil {
+			continue
+		}
+
+		id := parseTripDescriptor(descriptor, opts)
+		key := tripKey(Trip{ID: id, TripProperties: properties})
+		if key == (realtimeTripKey{descriptor: id}) {
+			continue
+		}
+		if index.reports == nil {
+			index.reports = make(map[realtimeTripKey]duplicateRunReport)
+		}
+		index.reports[key] = duplicateRunReport{entityIndex: i, vehicleID: update.GetVehicle().GetId()}
+	}
+	if len(index.reports) == 0 {
+		return index
+	}
+	index.byTemplate = make(map[TripID]*duplicateRuns)
+	index.byRunID = make(map[string][]realtimeTripKey)
+	for key, report := range index.reports {
+		if key.tripID != "" {
+			index.byRunID[key.tripID] = append(index.byRunID[key.tripID], key)
+		}
+		entry := index.byTemplate[key.descriptor]
+		if entry == nil {
+			entry = &duplicateRuns{}
+			index.byTemplate[key.descriptor] = entry
+		}
+		entry.descriptor = entry.descriptor.with(key)
+		if report.vehicleID != "" {
+			if entry.byVehicle == nil {
+				entry.byVehicle = make(map[string]duplicateRunMatch)
+			}
+			entry.byVehicle[report.vehicleID] = entry.byVehicle[report.vehicleID].with(key)
+		}
+	}
+	return index
+}
+
+func (index duplicateRunIndex) matchingRun(descriptor TripID) duplicateRunMatch {
+	var match duplicateRunMatch
+	for _, key := range index.byRunID[descriptor.ID] {
+		if descriptor.HasStartDate && key.startDate != descriptor.StartDate.Format("20060102") {
+			continue
+		}
+		if descriptor.HasStartTime {
+			valid, start := parseStartTime(&key.startTime)
+			if !valid || start != descriptor.StartTime {
+				continue
+			}
+		}
+		match = match.with(key)
+	}
+	return match
+}
+
+func (index duplicateRunIndex) positionTripKey(descriptor TripID, vehicle *Vehicle) realtimeTripKey {
+	standalone := realtimeTripKey{descriptor: descriptor}
+	if descriptor.ScheduleRelationship != gtfsrt.TripDescriptor_DUPLICATED {
+		return standalone
+	}
+
+	// GTFS-Realtime positions name the run. For feeds that still name the
+	// template, prefer a reported vehicle assignment, then a sole run.
+	if len(index.byRunID[descriptor.ID]) > 0 {
+		if match := index.matchingRun(descriptor); !match.ambiguous && match.key != (realtimeTripKey{}) {
+			return match.key
+		}
+		return standalone
+	}
+	runs := index.byTemplate[descriptor]
+	if runs == nil {
+		return standalone
+	}
+	if vehicle.ID != nil {
+		if match, named := runs.byVehicle[vehicle.ID.ID]; named && !match.ambiguous {
+			return match.key
+		}
+	}
+	if !runs.descriptor.ambiguous {
+		return runs.descriptor.key
+	}
+	return standalone
+}
+
+func (index duplicateRunIndex) containsAlertTrip(descriptor TripID) bool {
+	return descriptor.ScheduleRelationship == gtfsrt.TripDescriptor_DUPLICATED &&
+		(index.byTemplate[descriptor] != nil || index.matchingRun(descriptor).key != (realtimeTripKey{}))
+}
+
 func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error) {
 	var localOpts ParseRealtimeOptions
 	if opts != nil {
@@ -328,17 +478,18 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 	}
 
-	tripsById := map[TripID]*Trip{}
+	duplicateRuns := indexDuplicateRuns(feedMessage.Entity, shouldSkip, opts)
+	tripsById := map[realtimeTripKey]*Trip{}
 	vehiclesByID := map[VehicleID]*Vehicle{}
-	tripIDToVehicleID := map[TripID]VehicleID{}
-	vehicleIDToTripID := map[VehicleID]TripID{}
+	tripIDToVehicleID := map[realtimeTripKey]VehicleID{}
+	vehicleIDToTripID := map[VehicleID]realtimeTripKey{}
 	// Links set by a vehicle position, which a trip update must not replace.
-	tripHasPosition := map[TripID]bool{}
+	tripHasPosition := map[realtimeTripKey]bool{}
 	vehicleHasPositionTrip := map[VehicleID]bool{}
 	// Vehicles with no vehicle descriptor can't be keyed by ID, so they are
 	// kept as pointers and linked to their trip through tripIDToVehicleWithNoID.
 	vehiclesWithNoID := []*Vehicle{}
-	tripIDToVehicleWithNoID := map[TripID]*Vehicle{}
+	tripIDToVehicleWithNoID := map[realtimeTripKey]*Vehicle{}
 	for i, entity := range feedMessage.Entity {
 		if shouldSkip[i] {
 			continue
@@ -372,17 +523,33 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		if alert != nil {
 			result.Alerts = append(result.Alerts, *alert)
 			for _, trip := range alertTrips {
-				if _, ok := tripsById[trip.ID]; !ok {
-					tripsById[trip.ID] = &Trip{}
+				// The alert keeps the template descriptor. A known duplicate
+				// run already represents it in Trips.
+				if duplicateRuns.containsAlertTrip(trip.ID) {
+					continue
 				}
-				mergeTrip(tripsById[trip.ID], trip)
+				key := tripKey(trip)
+				if _, ok := tripsById[key]; !ok {
+					tripsById[key] = &Trip{}
+				}
+				mergeTrip(tripsById[key], trip)
 			}
 		}
+		var key realtimeTripKey
 		if trip != nil {
-			if _, ok := tripsById[trip.ID]; !ok {
-				tripsById[trip.ID] = &Trip{}
+			key = tripKey(*trip)
+			if trip.IsEntityInMessage {
+				if report, duplicated := duplicateRuns.reports[key]; duplicated && report.entityIndex != i {
+					continue
+				}
+			} else {
+				key = duplicateRuns.positionTripKey(trip.ID, vehicle)
+				trip.ID = key.descriptor
 			}
-			mergeTrip(tripsById[trip.ID], *trip)
+			if _, ok := tripsById[key]; !ok {
+				tripsById[key] = &Trip{}
+			}
+			mergeTrip(tripsById[key], *trip)
 		}
 		if vehicle != nil {
 			if vehicle.ID != nil {
@@ -396,34 +563,41 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 		if trip != nil && vehicle != nil {
 			if vehicle.ID != nil {
-				if vehicle.IsEntityInMessage || !tripHasPosition[trip.ID] {
-					tripIDToVehicleID[trip.ID] = *vehicle.ID
+				if vehicle.IsEntityInMessage || !tripHasPosition[key] {
+					tripIDToVehicleID[key] = *vehicle.ID
 				}
 				if vehicle.IsEntityInMessage || !vehicleHasPositionTrip[*vehicle.ID] {
-					vehicleIDToTripID[*vehicle.ID] = trip.ID
+					vehicleIDToTripID[*vehicle.ID] = key
 				}
 				if vehicle.IsEntityInMessage {
-					tripHasPosition[trip.ID] = true
+					tripHasPosition[key] = true
 					vehicleHasPositionTrip[*vehicle.ID] = true
 				}
 			} else {
 				// A trip update's vehicle descriptor with no fields set must not
 				// replace a vehicle position that was reported for the same trip.
-				if prev, ok := tripIDToVehicleWithNoID[trip.ID]; !ok || vehicle.IsEntityInMessage || !prev.IsEntityInMessage {
-					tripIDToVehicleWithNoID[trip.ID] = vehicle
+				if prev, ok := tripIDToVehicleWithNoID[key]; !ok || vehicle.IsEntityInMessage || !prev.IsEntityInMessage {
+					tripIDToVehicleWithNoID[key] = vehicle
 				}
-				if vehicle.IsEntityInMessage && !tripHasPosition[trip.ID] {
-					delete(tripIDToVehicleID, trip.ID)
-					tripHasPosition[trip.ID] = true
+				if vehicle.IsEntityInMessage && !tripHasPosition[key] {
+					delete(tripIDToVehicleID, key)
+					tripHasPosition[key] = true
 				}
-				vehicle.Trip = tripsById[trip.ID]
+				vehicle.Trip = tripsById[key]
 			}
 		}
 	}
 
 	for tripID, trip := range tripsById {
 		if vehicleID, ok := tripIDToVehicleID[tripID]; ok {
-			trip.Vehicle = vehiclesByID[vehicleID]
+			vehicle := vehiclesByID[vehicleID]
+			if tripID.descriptor.ScheduleRelationship == gtfsrt.TripDescriptor_DUPLICATED &&
+				vehicleIDToTripID[vehicleID] != tripID {
+				// The vehicle is assigned to this run, but its live position
+				// belongs to another one.
+				vehicle = &Vehicle{ID: vehicle.ID, Trip: trip}
+			}
+			trip.Vehicle = vehicle
 		} else if vehicle, ok := tripIDToVehicleWithNoID[tripID]; ok {
 			trip.Vehicle = vehicle
 		}
@@ -431,7 +605,14 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	}
 
 	sort.Slice(result.Trips, func(i, j int) bool {
-		return result.Trips[i].ID.Less(result.Trips[j].ID)
+		a, b := result.Trips[i], result.Trips[j]
+		if a.ID == b.ID {
+			if a.IsEntityInMessage != b.IsEntityInMessage {
+				return a.IsEntityInMessage
+			}
+			return a.EntityIndex < b.EntityIndex
+		}
+		return a.ID.Less(b.ID)
 	})
 
 	for vehicleID, vehicle := range vehiclesByID {
@@ -457,6 +638,7 @@ func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) 
 	}
 	trip := &Trip{
 		ID:                parseTripDescriptor(tripUpdate.Trip, opts),
+		TripProperties:    tripUpdate.GetTripProperties(),
 		Timestamp:         convertOptionalTimestamp(tripUpdate.Timestamp, opts.timezoneOrUTC()),
 		IsEntityInMessage: true,
 	}

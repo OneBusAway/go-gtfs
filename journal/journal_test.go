@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/OneBusAway/go-gtfs"
+	gtfsrt "github.com/OneBusAway/go-gtfs/proto"
 	"github.com/google/go-cmp/cmp"
 )
 
@@ -921,5 +922,40 @@ func TestCreatePartitionFallsBackToFirstRepeatedStopID(t *testing.T) {
 
 	if len(p.new) != 0 {
 		t.Errorf("got %d new stops, want 0", len(p.new))
+	}
+}
+
+func TestJournalKeepsDuplicateRunHistorySeparate(t *testing.T) {
+	day := time.Date(2026, time.December, 24, 0, 0, 0, 0, time.UTC)
+	run := func(id, stopID string) gtfs.Trip {
+		trip := testTripWithStopIDs(stopID)
+		trip.ID.StartDate = day
+		trip.ID.ScheduleRelationship = gtfsrt.TripDescriptor_DUPLICATED
+		trip.TripProperties = &gtfsrt.TripUpdate_TripProperties{
+			TripId: ptr(id), StartDate: ptr("20261224"), StartTime: ptr("25:15:00"),
+		}
+		trip.Vehicle.ID.ID = id + "-vehicle"
+		return trip
+	}
+	first, second := run("run-a", "stop-a"), run("run-b", "stop-b")
+	source := &testGtfsrtSource{feeds: []*gtfs.Realtime{
+		{CreatedAt: day, Trips: []gtfs.Trip{first, second}},
+		{CreatedAt: day.Add(time.Minute), Trips: []gtfs.Trip{first, second}},
+	}}
+	result := BuildJournal(source, day, day.Add(48*time.Hour))
+	if len(result.Trips) != 2 {
+		t.Fatalf("got %d trips, want one history per duplicate run", len(result.Trips))
+	}
+	for i, want := range []gtfs.Trip{first, second} {
+		got := result.Trips[i]
+		if got.TripID != want.TripProperties.GetTripId() ||
+			!got.StartTime.Equal(day.Add(25*time.Hour+15*time.Minute)) ||
+			got.VehicleID != want.Vehicle.ID.ID || got.NumUpdates != 2 ||
+			len(got.StopTimes) != 1 || got.StopTimes[0].StopID != *want.StopTimeUpdates[0].StopID {
+			t.Errorf("duplicate run history does not match %q: %+v", want.TripProperties.GetTripId(), got)
+		}
+	}
+	if result.Trips[0].TripUID == result.Trips[1].TripUID {
+		t.Error("duplicate runs must have distinct UIDs")
 	}
 }
