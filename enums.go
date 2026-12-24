@@ -126,14 +126,14 @@ const (
 	ScheduleBased  ExactTimes = 1
 )
 
-func parseExactTimes(s string) ExactTimes {
+func parseExactTimes(s string) (ExactTimes, bool) {
 	switch strings.TrimSpace(s) {
-	case "0":
-		return FrequencyBased
+	case "", "0":
+		return FrequencyBased, true
 	case "1":
-		return ScheduleBased
+		return ScheduleBased, true
 	default:
-		return FrequencyBased
+		return FrequencyBased, false
 	}
 }
 

@@ -597,3 +597,18 @@ type TransferTripNotOnRoute struct {
 func (w TransferTripNotOnRoute) Error() string {
 	return fmt.Sprintf("transfer %s %q does not run on route %q", w.TripColumn, w.TripID, w.RouteID)
 }
+
+// FrequencyInvalidExactTimes is raised when a frequencies.txt row
+// contains an unsupported exact_times value. The row is skipped.
+type FrequencyInvalidExactTimes struct {
+	TripID string
+	Value  string
+}
+
+func (w FrequencyInvalidExactTimes) Error() string {
+	return fmt.Sprintf(
+		"frequency for trip %q has invalid exact_times %q; row skipped",
+		w.TripID,
+		w.Value,
+	)
+}

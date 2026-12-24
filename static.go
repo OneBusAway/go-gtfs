@@ -811,9 +811,8 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 		},
 		{
 			File: constants.FrequenciesFile,
-			Action: func(file *csv.File) (w []warnings.StaticWarning) {
-				parseFrequencies(file, tripIdToScheduledTrip)
-				return
+			Action: func(file *csv.File) []warnings.StaticWarning {
+				return parseFrequencies(file, tripIdToScheduledTrip)
 			},
 			Optional: true,
 		},
@@ -2485,46 +2484,75 @@ func finishShape(shapeID string, rows []ShapeRow) Shape {
 	return Shape{ID: shapeID, Points: points}
 }
 
-func parseFrequencies(csv *csv.File, tripIDToScheduledTrip map[string]*ScheduledTrip) {
+func parseFrequencies(
+	csv *csv.File,
+	tripIDToScheduledTrip map[string]*ScheduledTrip,
+) []warnings.StaticWarning {
 	tripIDColumn := csv.RequiredColumn("trip_id")
 	startTimeColumn := csv.RequiredColumn("start_time")
 	endTimeColumn := csv.RequiredColumn("end_time")
 	headwaySecsColumn := csv.RequiredColumn("headway_secs")
 	exactTimesColumn := csv.OptionalColumn("exact_times")
 
-	if err := csv.MissingRequiredColumns(); err != nil {
-		fmt.Println(err)
-		return
+	if w := checkForMissingColumns(csv); len(w) > 0 {
+		return w
 	}
+
+	var w []warnings.StaticWarning
 
 	for csv.NextRow() {
 		tripID := tripIDColumn.Read()
 		startTime := startTimeColumn.Read()
 		endTime := endTimeColumn.Read()
 		headwaySecs := headwaySecsColumn.Read()
+		rawExactTimes := exactTimesColumn.Read()
 
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping frequency because of missing keys %s", missingKeys)
+			log.Printf(
+				"Skipping frequency because of missing keys %s",
+				missingKeys,
+			)
 			continue
 		}
+
 		scheduledTripOrNil := tripIDToScheduledTrip[tripID]
 		if scheduledTripOrNil == nil {
-			log.Printf("Skipping frequency because of missing trip %s", tripID)
+			log.Printf(
+				"Skipping frequency because of missing trip %s",
+				tripID,
+			)
 			continue
 		}
+
 		headwaySecsOrNil := parseInt32(headwaySecs)
 		if headwaySecsOrNil == nil || *headwaySecsOrNil <= 0 {
 			log.Print("Skipping frequency because of invalid headway_secs")
 			continue
 		}
-		startTimeDuration, startTimeDurationOk := parseGtfsTimeToDuration(startTime)
+
+		startTimeDuration, startTimeDurationOk :=
+			parseGtfsTimeToDuration(startTime)
 		if !startTimeDurationOk {
 			log.Print("Skipping frequency because of invalid start_time")
 			continue
 		}
-		endTimeDuration, endTimeDurationOk := parseGtfsTimeToDuration(endTime)
+
+		endTimeDuration, endTimeDurationOk :=
+			parseGtfsTimeToDuration(endTime)
 		if !endTimeDurationOk {
 			log.Print("Skipping frequency because of invalid end_time")
+			continue
+		}
+
+		exactTimes, valid := parseExactTimes(rawExactTimes)
+		if !valid {
+			w = append(w, warnings.NewStaticWarning(
+				csv,
+				warnings.FrequencyInvalidExactTimes{
+					TripID: tripID,
+					Value:  rawExactTimes,
+				},
+			))
 			continue
 		}
 
@@ -2532,11 +2560,16 @@ func parseFrequencies(csv *csv.File, tripIDToScheduledTrip map[string]*Scheduled
 			StartTime:  startTimeDuration,
 			EndTime:    endTimeDuration,
 			Headway:    time.Duration(*headwaySecsOrNil) * time.Second,
-			ExactTimes: parseExactTimes(exactTimesColumn.Read()),
+			ExactTimes: exactTimes,
 		}
 
-		scheduledTripOrNil.Frequencies = append(scheduledTripOrNil.Frequencies, frequency)
+		scheduledTripOrNil.Frequencies = append(
+			scheduledTripOrNil.Frequencies,
+			frequency,
+		)
 	}
+
+	return w
 }
 
 func checkForMissingColumns(csv *csv.File) []warnings.StaticWarning {
