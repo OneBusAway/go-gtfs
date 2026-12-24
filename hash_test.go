@@ -556,3 +556,41 @@ func TestHashTripProperties(t *testing.T) {
 		t.Fatal("trip hash did not reflect changed trip properties")
 	}
 }
+
+func TestHashVehicleCarriageDetails(t *testing.T) {
+	front := &gtfsrt.VehiclePosition_CarriageDetails{
+		Id: ptr("front"), CarriageSequence: ptr(uint32(1)), OccupancyPercentage: ptr(int32(0)),
+	}
+	rear := &gtfsrt.VehiclePosition_CarriageDetails{
+		Id: ptr("rear"), CarriageSequence: ptr(uint32(2)), OccupancyStatus: gtfsrt.VehiclePosition_FULL.Enum(),
+	}
+	changedFront := &gtfsrt.VehiclePosition_CarriageDetails{
+		Id: front.Id, CarriageSequence: front.CarriageSequence, OccupancyPercentage: ptr(int32(25)),
+	}
+	unsetFront := &gtfsrt.VehiclePosition_CarriageDetails{
+		Id: front.Id, CarriageSequence: front.CarriageSequence,
+	}
+	digest := func(carriages ...*gtfsrt.VehiclePosition_CarriageDetails) uint64 {
+		vehicle := mkVehicle()
+		vehicle.MultiCarriageDetails = carriages
+		h := fnv.New64a()
+		vehicle.Hash(h)
+		return h.Sum64()
+	}
+	original := digest(front, rear)
+	for _, tc := range []struct {
+		name      string
+		carriages []*gtfsrt.VehiclePosition_CarriageDetails
+	}{
+		{"changed occupancy", []*gtfsrt.VehiclePosition_CarriageDetails{changedFront, rear}},
+		{"missing occupancy", []*gtfsrt.VehiclePosition_CarriageDetails{unsetFront, rear}},
+		{"reordered carriages", []*gtfsrt.VehiclePosition_CarriageDetails{rear, front}},
+		{"cleared carriages", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if digest(tc.carriages...) == original {
+				t.Fatal("vehicle hash did not reflect changed carriage details")
+			}
+		})
+	}
+}

@@ -16,12 +16,14 @@ var trip Trip = Trip{
 	StartTime:   time.Unix(100, 0),
 	StopTimes: []StopTime{
 		{
-			StopID:        "StopID1",
-			Track:         ptr("Track1"),
-			ArrivalTime:   nil,
-			DepartureTime: ptr(time.Unix(200, 0)),
-			LastObserved:  time.Unix(200, 0),
-			MarkedPast:    ptr(time.Unix(300, 0)),
+			StopID:         "StopID1",
+			StopSequence:   ptr(uint32(1)),
+			AssignedStopID: ptr("AssignedStopID1"),
+			Track:          ptr("Track1"),
+			ArrivalTime:    nil,
+			DepartureTime:  ptr(time.Unix(200, 0)),
+			LastObserved:   time.Unix(200, 0),
+			MarkedPast:     ptr(time.Unix(300, 0)),
 		},
 		{
 			StopID:        "StopID2",
@@ -48,10 +50,10 @@ const expectedTripsCsv = `trip_uid,trip_id,route_id,direction_id,start_time,vehi
 TripUID,TripID,RouteID,1,100,VehicleID,400,600,100,2,1
 `
 
-const expectedStopTimesCsv = `trip_uid,stop_id,track,arrival_time,departure_time,last_observed,marked_past
-TripUID,StopID1,Track1,,200,200,300
-TripUID,StopID2,,300,400,400,
-TripUID,StopID3,Track3,500,,400,
+const expectedStopTimesCsv = `trip_uid,stop_id,track,arrival_time,departure_time,last_observed,marked_past,stop_sequence,assigned_stop_id
+TripUID,StopID1,Track1,,200,200,300,1,AssignedStopID1
+TripUID,StopID2,,300,400,400,,,
+TripUID,StopID3,Track3,500,,400,,,
 `
 
 func TestCsvExport(t *testing.T) {

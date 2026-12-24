@@ -104,6 +104,17 @@ func (h *hasher) vehicle(v *Vehicle) {
 	h.number(v.CongestionLevel)
 	hashNumberPtr(h, v.OccupancyStatus)
 	hashNumberPtr(h, v.OccupancyPercentage)
+	h.number(uint64(len(v.MultiCarriageDetails)))
+	for _, carriage := range v.MultiCarriageDetails {
+		h.number(carriage == nil)
+		if carriage != nil {
+			h.stringPtr(carriage.Id)
+			h.stringPtr(carriage.Label)
+			hashNumberPtr(h, carriage.OccupancyStatus)
+			hashNumberPtr(h, carriage.OccupancyPercentage)
+			hashNumberPtr(h, carriage.CarriageSequence)
+		}
+	}
 }
 
 func (h *hasher) string(s string) {

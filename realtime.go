@@ -189,6 +189,9 @@ type Vehicle struct {
 
 	OccupancyPercentage *uint32
 
+	// MultiCarriageDetails lists carriages in the order reported by the feed.
+	MultiCarriageDetails []*gtfsrt.VehiclePosition_CarriageDetails
+
 	IsEntityInMessage bool
 }
 
@@ -540,16 +543,17 @@ func parseVehicle(vehiclePosition *gtfsrt.VehiclePosition, opts *ParseRealtimeOp
 		congestionLevel = *vehiclePosition.CongestionLevel
 	}
 	vehicle := &Vehicle{
-		ID:                  parseVehicleDescriptor(vehiclePosition.Vehicle),
-		Position:            convertVehiclePosition(vehiclePosition),
-		CurrentStopSequence: vehiclePosition.CurrentStopSequence,
-		StopID:              vehiclePosition.StopId,
-		CurrentStatus:       vehiclePosition.CurrentStatus,
-		Timestamp:           convertOptionalTimestamp(vehiclePosition.Timestamp, opts.timezoneOrUTC()),
-		CongestionLevel:     congestionLevel,
-		OccupancyStatus:     vehiclePosition.OccupancyStatus,
-		OccupancyPercentage: vehiclePosition.OccupancyPercentage,
-		IsEntityInMessage:   true,
+		ID:                   parseVehicleDescriptor(vehiclePosition.Vehicle),
+		Position:             convertVehiclePosition(vehiclePosition),
+		CurrentStopSequence:  vehiclePosition.CurrentStopSequence,
+		StopID:               vehiclePosition.StopId,
+		CurrentStatus:        vehiclePosition.CurrentStatus,
+		Timestamp:            convertOptionalTimestamp(vehiclePosition.Timestamp, opts.timezoneOrUTC()),
+		CongestionLevel:      congestionLevel,
+		OccupancyStatus:      vehiclePosition.OccupancyStatus,
+		OccupancyPercentage:  vehiclePosition.OccupancyPercentage,
+		MultiCarriageDetails: vehiclePosition.GetMultiCarriageDetails(),
+		IsEntityInMessage:    true,
 	}
 	if vehiclePosition.Trip == nil {
 		return nil, vehicle
