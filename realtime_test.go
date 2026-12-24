@@ -1890,3 +1890,44 @@ func TestScheduledTripLinksWithOptionalRouteOmitted(t *testing.T) {
 		}
 	})
 }
+
+func TestRealtimeCombinedEntity(t *testing.T) {
+	trip := &gtfsrt.TripDescriptor{TripId: ptr(tripID1), RouteId: ptr("route")}
+	bus := &gtfsrt.VehicleDescriptor{Id: ptr(vehicleID1)}
+	tripUpdate := &gtfsrt.TripUpdate{Trip: trip, Vehicle: bus, Delay: ptr(int32(60))}
+	position := &gtfsrt.VehiclePosition{
+		Trip:     &gtfsrt.TripDescriptor{TripId: ptr(tripID1)}, // no route ID
+		Vehicle:  bus,
+		Position: &gtfsrt.Position{Latitude: ptr(float32(50.1)), Longitude: ptr(float32(14.4))},
+	}
+	alert := &gtfsrt.Alert{InformedEntity: []*gtfsrt.EntitySelector{{Trip: trip}}}
+	entities := []*gtfsrt.FeedEntity{
+		{Id: ptr("other"), TripUpdate: &gtfsrt.TripUpdate{Trip: &gtfsrt.TripDescriptor{TripId: ptr(tripID2)}}},
+		{
+			Id: ptr("combined"), TripUpdate: tripUpdate, Vehicle: position, Alert: alert,
+			Shape: &gtfsrt.Shape{ShapeId: ptr("detour")}, Stop: &gtfsrt.Stop{StopId: ptr("temporary")},
+		},
+	}
+	header := &gtfsrt.FeedHeader{GtfsRealtimeVersion: ptr("2.0")}
+	realtime := testutil.MustParse(t, header, entities, &gtfs.ParseRealtimeOptions{})
+
+	if len(realtime.Trips) != 2 || len(realtime.Vehicles) != 1 || len(realtime.Alerts) != 1 {
+		t.Fatalf("got %d trips, %d vehicles and %d alerts, want 2, 1 and 1",
+			len(realtime.Trips), len(realtime.Vehicles), len(realtime.Alerts))
+	}
+	if len(realtime.Shapes) != 1 || len(realtime.Stops) != 1 {
+		t.Errorf("got %d shapes and %d stops, want 1 and 1", len(realtime.Shapes), len(realtime.Stops))
+	}
+	gotTrip := realtime.Trips[0]
+	if gotTrip.ID.ID != tripID1 || gotTrip.Delay == nil || gotTrip.EntityIndex != 1 {
+		t.Errorf("trip = %q with delay %v and entity index %d, want %q with a delay and index 1",
+			gotTrip.ID.ID, gotTrip.Delay, gotTrip.EntityIndex, tripID1)
+	}
+	vehicle := realtime.Vehicles[0]
+	if vehicle.Position == nil {
+		t.Error("vehicle position is missing")
+	}
+	if got := vehicle.GetTrip().ID.ID; got != tripID1 {
+		t.Errorf("vehicle trip = %q, want %q", got, tripID1)
+	}
+}

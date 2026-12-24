@@ -565,8 +565,9 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		result.CreatedAt = createdAt
 	}
 
-	shouldSkip := make([]bool, len(feedMessage.GetEntity()))
-	for i, entity := range feedMessage.Entity {
+	entities, entityIndexes := splitEntities(feedMessage.GetEntity())
+	shouldSkip := make([]bool, len(entities))
+	for i, entity := range entities {
 		if tripUpdate := entity.GetTripUpdate(); tripUpdate != nil {
 			r := opts.Extension.UpdateTrip(tripUpdate, feedMessage.GetHeader().GetTimestamp())
 			shouldSkip[i] = r.ShouldSkip
@@ -579,8 +580,8 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 	}
 
-	duplicateRuns := indexDuplicateRuns(feedMessage.Entity, shouldSkip, opts)
-	routes := scheduledTripRoutes(feedMessage.Entity, shouldSkip, opts)
+	duplicateRuns := indexDuplicateRuns(entities, shouldSkip, opts)
+	routes := scheduledTripRoutes(entities, shouldSkip, opts)
 	tripsById := map[realtimeTripKey]*Trip{}
 	vehiclesByID := map[VehicleID]*Vehicle{}
 	tripIDToVehicleID := map[realtimeTripKey]VehicleID{}
@@ -592,7 +593,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	// kept as pointers and linked to their trip through tripIDToVehicleWithNoID.
 	vehiclesWithNoID := []*Vehicle{}
 	tripIDToVehicleWithNoID := map[realtimeTripKey]*Vehicle{}
-	for i, entity := range feedMessage.Entity {
+	for i, entity := range entities {
 		if shouldSkip[i] {
 			continue
 		}
@@ -605,7 +606,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		if tripUpdate := entity.TripUpdate; tripUpdate != nil {
 			trip, vehicle, ok = parseTripUpdate(tripUpdate, opts)
 			if trip != nil {
-				trip.EntityIndex = i
+				trip.EntityIndex = entityIndexes[i]
 			}
 		} else if vehiclePosition := entity.Vehicle; vehiclePosition != nil {
 			trip, vehicle = parseVehicle(vehiclePosition, opts)
@@ -740,6 +741,46 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		result.Vehicles = append(result.Vehicles, *vehicle)
 	}
 	return &result, nil
+}
+
+// splitEntities gives each part of a combined entity its own entity, since some
+// feeds put for example a trip update and a vehicle position in the same one.
+// It also returns the index in the feed of the entity each one came from.
+func splitEntities(entities []*gtfsrt.FeedEntity) ([]*gtfsrt.FeedEntity, []int) {
+	split := make([]*gtfsrt.FeedEntity, 0, len(entities))
+	indexes := make([]int, 0, len(entities))
+	for i, e := range entities {
+		var parts []*gtfsrt.FeedEntity
+		if e.TripUpdate != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{TripUpdate: e.TripUpdate})
+		}
+		if e.Vehicle != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{Vehicle: e.Vehicle})
+		}
+		if e.Alert != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{Alert: e.Alert})
+		}
+		if e.Shape != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{Shape: e.Shape})
+		}
+		if e.Stop != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{Stop: e.Stop})
+		}
+		if e.TripModifications != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{TripModifications: e.TripModifications})
+		}
+		if len(parts) < 2 {
+			split = append(split, e)
+			indexes = append(indexes, i)
+			continue
+		}
+		for _, part := range parts {
+			part.Id, part.IsDeleted = e.Id, e.IsDeleted
+			split = append(split, part)
+			indexes = append(indexes, i)
+		}
+	}
+	return split, indexes
 }
 
 func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) (*Trip, *Vehicle, bool) {
