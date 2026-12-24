@@ -168,6 +168,15 @@ should note:
   `to_stop_id` column, the first such row adds one `MissingColumns` warning for the file.
   Earlier versions skipped these rows with only a log line.
 
+## frequencies.txt and upgrading
+
+- An `exact_times` value that is not empty, `0`, or `1` now adds a
+  `FrequencyInvalidExactTimes` warning. The frequency is still kept and read as
+  `FrequencyBased`, as before.
+- Whitespace around the `exact_times` value is ignored.
+- A `frequencies.txt` missing a required column now adds a `MissingColumns` warning to
+  `Static.Warnings`. Before, this was only printed to stdout.
+
 ## Performance
 
 The package is designed to be about as fast as possible without resorting to unreadable code.
