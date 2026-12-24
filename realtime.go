@@ -339,10 +339,21 @@ type duplicateRuns struct {
 	byVehicle  map[string]duplicateRunMatch
 }
 
-// indexDuplicateRuns reads the trip descriptors before linking positions and
-// alerts, so a run can be resolved regardless of entity order.
-func indexDuplicateRuns(entities []*gtfsrt.FeedEntity, skip []bool, opts *ParseRealtimeOptions) map[TripID]*duplicateRuns {
-	runs := make(map[TripID]*duplicateRuns)
+type duplicateRunReport struct {
+	entityIndex int
+	vehicleID   string
+}
+
+type duplicateRunIndex struct {
+	reports    map[realtimeTripKey]duplicateRunReport
+	byTemplate map[TripID]*duplicateRuns
+	byRunID    map[string][]realtimeTripKey
+}
+
+// indexDuplicateRuns resolves only the final report for each run, regardless
+// of whether positions occur before or after it in the message.
+func indexDuplicateRuns(entities []*gtfsrt.FeedEntity, skip []bool, opts *ParseRealtimeOptions) duplicateRunIndex {
+	var index duplicateRunIndex
 	for i, entity := range entities {
 		update := entity.GetTripUpdate()
 		descriptor, properties := update.GetTrip(), update.GetTripProperties()
@@ -355,23 +366,71 @@ func indexDuplicateRuns(entities []*gtfsrt.FeedEntity, skip []bool, opts *ParseR
 		if key == (realtimeTripKey{descriptor: id}) {
 			continue
 		}
-		entry := runs[id]
+		if index.reports == nil {
+			index.reports = make(map[realtimeTripKey]duplicateRunReport)
+		}
+		index.reports[key] = duplicateRunReport{entityIndex: i, vehicleID: update.GetVehicle().GetId()}
+	}
+	if len(index.reports) == 0 {
+		return index
+	}
+	index.byTemplate = make(map[TripID]*duplicateRuns)
+	index.byRunID = make(map[string][]realtimeTripKey)
+	for key, report := range index.reports {
+		if key.tripID != "" {
+			index.byRunID[key.tripID] = append(index.byRunID[key.tripID], key)
+		}
+		entry := index.byTemplate[key.descriptor]
 		if entry == nil {
 			entry = &duplicateRuns{}
-			runs[id] = entry
+			index.byTemplate[key.descriptor] = entry
 		}
 		entry.descriptor = entry.descriptor.with(key)
-		if vehicleID := update.GetVehicle().GetId(); vehicleID != "" {
+		if report.vehicleID != "" {
 			if entry.byVehicle == nil {
 				entry.byVehicle = make(map[string]duplicateRunMatch)
 			}
-			entry.byVehicle[vehicleID] = entry.byVehicle[vehicleID].with(key)
+			entry.byVehicle[report.vehicleID] = entry.byVehicle[report.vehicleID].with(key)
 		}
 	}
-	return runs
+	return index
 }
 
-func (runs *duplicateRuns) positionTripKey(descriptor TripID, vehicle *Vehicle) realtimeTripKey {
+func (index duplicateRunIndex) matchingRun(descriptor TripID) duplicateRunMatch {
+	var match duplicateRunMatch
+	for _, key := range index.byRunID[descriptor.ID] {
+		if descriptor.HasStartDate && key.startDate != descriptor.StartDate.Format("20060102") {
+			continue
+		}
+		if descriptor.HasStartTime {
+			valid, start := parseStartTime(&key.startTime)
+			if !valid || start != descriptor.StartTime {
+				continue
+			}
+		}
+		match = match.with(key)
+	}
+	return match
+}
+
+func (index duplicateRunIndex) positionTripKey(descriptor TripID, vehicle *Vehicle) realtimeTripKey {
+	standalone := realtimeTripKey{descriptor: descriptor}
+	if descriptor.ScheduleRelationship != gtfsrt.TripDescriptor_DUPLICATED {
+		return standalone
+	}
+
+	// GTFS-Realtime positions name the run. For feeds that still name the
+	// template, prefer a reported vehicle assignment, then a sole run.
+	if len(index.byRunID[descriptor.ID]) > 0 {
+		if match := index.matchingRun(descriptor); !match.ambiguous && match.key != (realtimeTripKey{}) {
+			return match.key
+		}
+		return standalone
+	}
+	runs := index.byTemplate[descriptor]
+	if runs == nil {
+		return standalone
+	}
 	if vehicle.ID != nil {
 		if match, named := runs.byVehicle[vehicle.ID.ID]; named && !match.ambiguous {
 			return match.key
@@ -380,7 +439,12 @@ func (runs *duplicateRuns) positionTripKey(descriptor TripID, vehicle *Vehicle) 
 	if !runs.descriptor.ambiguous {
 		return runs.descriptor.key
 	}
-	return realtimeTripKey{descriptor: descriptor}
+	return standalone
+}
+
+func (index duplicateRunIndex) containsAlertTrip(descriptor TripID) bool {
+	return descriptor.ScheduleRelationship == gtfsrt.TripDescriptor_DUPLICATED &&
+		(index.byTemplate[descriptor] != nil || index.matchingRun(descriptor).key != (realtimeTripKey{}))
 }
 
 func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error) {
@@ -414,7 +478,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 	}
 
-	duplicateRunsByDescriptor := indexDuplicateRuns(feedMessage.Entity, shouldSkip, opts)
+	duplicateRuns := indexDuplicateRuns(feedMessage.Entity, shouldSkip, opts)
 	tripsById := map[realtimeTripKey]*Trip{}
 	vehiclesByID := map[VehicleID]*Vehicle{}
 	tripIDToVehicleID := map[realtimeTripKey]VehicleID{}
@@ -461,7 +525,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			for _, trip := range alertTrips {
 				// The alert keeps the template descriptor. A known duplicate
 				// run already represents it in Trips.
-				if duplicateRunsByDescriptor[trip.ID] != nil {
+				if duplicateRuns.containsAlertTrip(trip.ID) {
 					continue
 				}
 				key := tripKey(trip)
@@ -474,8 +538,13 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		var key realtimeTripKey
 		if trip != nil {
 			key = tripKey(*trip)
-			if runs := duplicateRunsByDescriptor[trip.ID]; !trip.IsEntityInMessage && runs != nil {
-				key = runs.positionTripKey(trip.ID, vehicle)
+			if trip.IsEntityInMessage {
+				if report, duplicated := duplicateRuns.reports[key]; duplicated && report.entityIndex != i {
+					continue
+				}
+			} else {
+				key = duplicateRuns.positionTripKey(trip.ID, vehicle)
+				trip.ID = key.descriptor
 			}
 			if _, ok := tripsById[key]; !ok {
 				tripsById[key] = &Trip{}
@@ -521,7 +590,14 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 
 	for tripID, trip := range tripsById {
 		if vehicleID, ok := tripIDToVehicleID[tripID]; ok {
-			trip.Vehicle = vehiclesByID[vehicleID]
+			vehicle := vehiclesByID[vehicleID]
+			if tripID.descriptor.ScheduleRelationship == gtfsrt.TripDescriptor_DUPLICATED &&
+				vehicleIDToTripID[vehicleID] != tripID {
+				// The vehicle is assigned to this run, but its live position
+				// belongs to another one.
+				vehicle = &Vehicle{ID: vehicle.ID, Trip: trip}
+			}
+			trip.Vehicle = vehicle
 		} else if vehicle, ok := tripIDToVehicleWithNoID[tripID]; ok {
 			trip.Vehicle = vehicle
 		}
