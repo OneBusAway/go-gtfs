@@ -3,6 +3,8 @@ package gtfs
 import (
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/OneBusAway/go-gtfs/csv"
 	"github.com/OneBusAway/go-gtfs/warnings"
@@ -106,13 +108,25 @@ func NewTranslator(translations []Translation) *Translator {
 		if tr.FieldValue != "" {
 			key.value = tr.FieldValue
 		} else {
-			key.recordID, key.recordSubID = tr.RecordId, tr.RecordSubId
+			key.recordID = tr.RecordId
+			key.recordSubID = translationRecordSubID(tr.TableName, tr.RecordSubId)
 		}
 		if _, ok := t.translations[key]; !ok {
 			t.translations[key] = tr.Translation
 		}
 	}
 	return t
+}
+
+// translationRecordSubID normalizes the numeric stop_sequence on both sides
+// of a lookup. Record keys for other tables retain their original spelling.
+func translationRecordSubID(table, subID string) string {
+	if table == "stop_times" {
+		if sequence, err := strconv.Atoi(strings.TrimSpace(subID)); err == nil && sequence >= 0 {
+			return strconv.Itoa(sequence)
+		}
+	}
+	return subID
 }
 
 // TranslationLookup names the field of one record to translate.
@@ -134,7 +148,7 @@ type TranslationLookup struct {
 // translation selected by record ID takes precedence over one selected by
 // value, as GTFS requires.
 func (t *Translator) Translate(q TranslationLookup) (string, bool) {
-	key := translationKey{table: q.TableName, field: q.FieldName, language: q.Language, recordID: q.RecordId, recordSubID: q.RecordSubId}
+	key := translationKey{table: q.TableName, field: q.FieldName, language: q.Language, recordID: q.RecordId, recordSubID: translationRecordSubID(q.TableName, q.RecordSubId)}
 	if s, ok := t.translations[key]; ok {
 		return s, true
 	}
