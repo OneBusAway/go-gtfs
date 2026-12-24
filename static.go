@@ -1659,6 +1659,7 @@ func parseScheduledTrips(csv *csv.File, routeIdToRoute map[string]*Route, servic
 
 // stopTimeReferences resolves the ids a stop_times.txt row may point at.
 type stopTimeReferences struct {
+	trips        []ScheduledTrip
 	tripIndexes  map[string]int
 	stops        map[string]*Stop
 	locations    map[string]*Location
@@ -1668,6 +1669,7 @@ type stopTimeReferences struct {
 
 func newStopTimeReferences(static *Static, stopIdToStop map[string]*Stop) stopTimeReferences {
 	refs := stopTimeReferences{
+		trips:        static.Trips,
 		tripIndexes:  tripIndexByID(static.Trips),
 		stops:        stopIdToStop,
 		locations:    map[string]*Location{},
@@ -1896,7 +1898,7 @@ func newStopTimeReader(f *csv.File, refs stopTimeReferences) (*stopTimeReader, [
 // read builds the stop time in the current row. It reports false for a row
 // with an invalid stop sequence and, with a warning, for a row that breaks a
 // GTFS-Flex rule.
-func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
+func (r *stopTimeReader) read(tripIndex int) (ScheduledStopTime, bool) {
 	rawStopSequence := r.stopSequenceColumn.Read()
 	stopSequence, err := strconv.Atoi(strings.TrimSpace(rawStopSequence))
 	if err != nil {
@@ -1944,6 +1946,7 @@ func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
 	if shapeDistTraveled != nil {
 		r.hasShapeDistances = true
 	}
+	route := r.refs.trips[tripIndex].Route
 	stopTime := ScheduledStopTime{
 		Stop:                  place.stop,
 		Headsign:              r.headsigns.intern(r.stopHeadsignColumn.Read()),
@@ -1952,8 +1955,8 @@ func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
 		StopSequence:          stopSequence,
 		PickupType:            parsePickupDropOffPolicyOrYes(r.pickupTypeColumn.Read()),
 		DropOffType:           parsePickupDropOffPolicyOrYes(r.dropOffTypeColumn.Read()),
-		ContinuousPickup:      parsePickupDropOffPolicy(r.continuousPickupColumn.ReadOr("")),
-		ContinuousDropOff:     parsePickupDropOffPolicy(r.continuousDropOffColumn.ReadOr("")),
+		ContinuousPickup:      continuousStopPolicy(r.continuousPickupColumn.Read(), route.ContinuousPickup),
+		ContinuousDropOff:     continuousStopPolicy(r.continuousDropOffColumn.Read(), route.ContinuousDropOff),
 		ShapeDistanceTraveled: shapeDistTraveled,
 		// A windowed record has no exact time whatever timepoint says.
 		ExactTimes: !windowed && strings.TrimSpace(r.timepointColumn.ReadOr("1")) != "0",
@@ -1969,6 +1972,15 @@ func (r *stopTimeReader) read() (ScheduledStopTime, bool) {
 		}),
 	}
 	return stopTime, true
+}
+
+// continuousStopPolicy returns the segment's override when supplied and the
+// route's policy when the stop_times cell is blank or absent.
+func continuousStopPolicy(value string, routePolicy PickupDropOffPolicy) PickupDropOffPolicy {
+	if strings.TrimSpace(value) == "" {
+		return routePolicy
+	}
+	return parsePickupDropOffPolicy(value)
 }
 
 func (r *stopTimeReader) warn(kind warnings.StaticWarningKind) {
@@ -2017,7 +2029,7 @@ func parseTripStops(csv *csv.File, stopIdToStop map[string]*Stop, trips []Schedu
 		return
 	}
 
-	visitsByTrip := readTripRows(csv, tripIDColumn, len(trips), tripIndexByID(trips), func() (stopVisit, bool) {
+	visitsByTrip := readTripRows(csv, tripIDColumn, len(trips), tripIndexByID(trips), func(_ int) (stopVisit, bool) {
 		stopSequence, err := strconv.Atoi(strings.TrimSpace(stopSequenceColumn.Read()))
 		if err != nil {
 			return stopVisit{}, false
@@ -2158,7 +2170,7 @@ func stopsByID(stops []Stop) map[string]*Stop {
 // rows and then copied into a slice of exactly that size, so the result
 // carries no slack capacity. A trip whose rows resume after another trip's
 // grows by append instead, and is trimmed to size once the file is read.
-func readTripRows[T any](f *csv.File, tripIDColumn csv.RequiredColumn, tripCount int, idToTripIndex map[string]int, readRow func() (T, bool)) [][]T {
+func readTripRows[T any](f *csv.File, tripIDColumn csv.RequiredColumn, tripCount int, idToTripIndex map[string]int, readRow func(int) (T, bool)) [][]T {
 	rowsByTrip := make([][]T, tripCount)
 	resumed := map[int]bool{}
 	var pending []T
@@ -2195,7 +2207,7 @@ func readTripRows[T any](f *csv.File, tripIDColumn csv.RequiredColumn, tripCount
 // index and the value readRow builds to accept, in file order, until accept
 // returns false. Rows for which readRow returns false, rows with missing
 // required values, and rows for unknown trips are dropped.
-func eachTripRow[T any](f *csv.File, tripIDColumn csv.RequiredColumn, idToTripIndex map[string]int, readRow func() (T, bool), accept func(tripIndex int, row T) bool) {
+func eachTripRow[T any](f *csv.File, tripIDColumn csv.RequiredColumn, idToTripIndex map[string]int, readRow func(int) (T, bool), accept func(tripIndex int, row T) bool) {
 	// Rows of one trip are usually contiguous, so the trip of the previous row
 	// saves a map lookup on most rows.
 	var tripID string
@@ -2210,7 +2222,7 @@ func eachTripRow[T any](f *csv.File, tripIDColumn csv.RequiredColumn, idToTripIn
 		if !known {
 			continue
 		}
-		row, ok := readRow()
+		row, ok := readRow(tripIndex)
 		if !ok {
 			continue
 		}
