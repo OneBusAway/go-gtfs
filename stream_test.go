@@ -235,3 +235,65 @@ func TestParseStaticStream_SurvivesReplacedTrips(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func continuousPolicyFixture() *zipBuilder {
+	return newZipBuilder().
+		add("agency.txt", "agency_id,agency_name,agency_url,agency_timezone", "metro,Metro,https://example.com,UTC").
+		add("calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date",
+			"service,1,1,1,1,1,1,1,20261201,20261231").
+		add("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type", "route,metro,1,Local,3").
+		add("stops.txt", "stop_id,stop_name,stop_lat,stop_lon", "a,First,47.60,-122.30", "b,Middle,47.61,-122.30", "c,Last,47.62,-122.30").
+		add("trips.txt", "route_id,service_id,trip_id,shape_id", "route,service,trip,shape").
+		add("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence", "shape,47.60,-122.30,1", "shape,47.61,-122.30,2", "shape,47.62,-122.30,3")
+}
+
+func TestStopTimesInheritContinuousRoutePolicies(t *testing.T) {
+	data := continuousPolicyFixture().
+		add("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type,continuous_pickup,continuous_drop_off",
+			"route,metro,1,Local,3,0,2").
+		add("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence,continuous_pickup,continuous_drop_off",
+			"trip,08:00:00,08:00:00,a,10,,",
+			"trip,08:10:00,08:10:00,b,20,1,1",
+			"trip,08:20:00,08:20:00,c,30,,").build()
+	check := func(t *testing.T, times []ScheduledStopTime) {
+		t.Helper()
+		if len(times) != 3 {
+			t.Fatalf("got %d stop times, want 3", len(times))
+		}
+		inherit, prohibit := times[0], times[1]
+		if inherit.ContinuousPickup != PickupDropOffPolicy_Yes || inherit.ContinuousDropOff != PickupDropOffPolicy_PhoneAgency {
+			t.Errorf("blank fields have policies %v/%v, want the route's allowed/phone-agency policies",
+				inherit.ContinuousPickup, inherit.ContinuousDropOff)
+		}
+		if prohibit.ContinuousPickup != PickupDropOffPolicy_No || prohibit.ContinuousDropOff != PickupDropOffPolicy_No {
+			t.Errorf("explicit overrides have policies %v/%v, want not allowed for both",
+				prohibit.ContinuousPickup, prohibit.ContinuousDropOff)
+		}
+	}
+	t.Run("ParseStatic", func(t *testing.T) {
+		feed, err := ParseStatic(data, ParseStaticOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		trip := feed.Trips[0]
+		if trip.Route.ContinuousPickup != PickupDropOffPolicy_Yes || trip.Route.ContinuousDropOff != PickupDropOffPolicy_PhoneAgency {
+			t.Fatalf("unexpected route policies: %v/%v", trip.Route.ContinuousPickup, trip.Route.ContinuousDropOff)
+		}
+		check(t, trip.StopTimes)
+	})
+	t.Run("ParseStaticStream", func(t *testing.T) {
+		stream, err := ParseStaticStream(bytes.NewReader(data), int64(len(data)), ParseStaticOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		called := false
+		err = stream.EachTripStopTimes(func(_ int, times []ScheduledStopTime) error {
+			called = true
+			check(t, times)
+			return nil
+		})
+		if err != nil || !called {
+			t.Fatalf("stream callback called=%t, error=%v", called, err)
+		}
+	})
+}
