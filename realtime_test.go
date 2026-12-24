@@ -1685,3 +1685,57 @@ func TestRealtimeLinksDuplicateRunVehicles(t *testing.T) {
 		})
 	}
 }
+
+func TestScheduledTripLinksWithOptionalRouteOmitted(t *testing.T) {
+	for _, test := range []struct {
+		name                       string
+		updateRoute, positionRoute *string
+		positionDate               string
+		wantTrips, wantPredictions int
+	}{
+		{name: "same descriptor fields", updateRoute: proto.String("route"), positionRoute: proto.String("route"), positionDate: "20261224", wantTrips: 1, wantPredictions: 1},
+		{name: "TripUpdate omits optional route_id", positionRoute: proto.String("route"), positionDate: "20261224", wantTrips: 1, wantPredictions: 1},
+		{name: "VehiclePosition omits optional route_id", updateRoute: proto.String("route"), positionDate: "20261224", wantTrips: 1, wantPredictions: 1},
+		{name: "different service dates stay separate", positionRoute: proto.String("route"), positionDate: "20261225", wantTrips: 2},
+		{name: "conflicting routes stay separate", updateRoute: proto.String("other"), positionRoute: proto.String("route"), positionDate: "20261224", wantTrips: 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			vehicle := &gtfsrt.VehicleDescriptor{Id: proto.String("bus")}
+			wire, err := proto.Marshal(&gtfsrt.FeedMessage{
+				Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: proto.String("2.0")},
+				Entity: []*gtfsrt.FeedEntity{
+					{Id: proto.String("trip-update"), TripUpdate: &gtfsrt.TripUpdate{
+						Trip:    &gtfsrt.TripDescriptor{TripId: proto.String("trip"), RouteId: test.updateRoute, StartDate: proto.String("20261224")},
+						Vehicle: vehicle,
+						StopTimeUpdate: []*gtfsrt.TripUpdate_StopTimeUpdate{{
+							StopSequence: proto.Uint32(10), Arrival: &gtfsrt.TripUpdate_StopTimeEvent{Delay: proto.Int32(120)},
+						}},
+					}},
+					{Id: proto.String("vehicle-position"), Vehicle: &gtfsrt.VehiclePosition{
+						Trip:     &gtfsrt.TripDescriptor{TripId: proto.String("trip"), RouteId: test.positionRoute, StartDate: proto.String(test.positionDate)},
+						Vehicle:  vehicle,
+						Position: &gtfsrt.Position{Latitude: proto.Float32(47.6), Longitude: proto.Float32(-122.3)},
+					}},
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			feed, err := gtfs.ParseRealtime(wire, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(feed.Vehicles) != 1 || feed.Vehicles[0].Trip == nil {
+				t.Fatalf("expected one vehicle with a trip, got %+v", feed.Vehicles)
+			}
+			positionTrip := feed.Vehicles[0].Trip
+			if len(feed.Trips) != test.wantTrips || len(positionTrip.StopTimeUpdates) != test.wantPredictions {
+				t.Fatalf("got %d trips and %d predictions on the positioned trip, want %d trips and %d predictions",
+					len(feed.Trips), len(positionTrip.StopTimeUpdates), test.wantTrips, test.wantPredictions)
+			}
+			if test.wantTrips == 1 && positionTrip.ID.RouteID != "route" {
+				t.Errorf("linked trip route = %q, want route", positionTrip.ID.RouteID)
+			}
+		})
+	}
+}

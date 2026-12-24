@@ -447,6 +447,58 @@ func (index duplicateRunIndex) containsAlertTrip(descriptor TripID) bool {
 		(index.byTemplate[descriptor] != nil || index.matchingRun(descriptor).key != (realtimeTripKey{}))
 }
 
+// scheduledTripRoutes indexes route IDs for scheduled descriptors with a
+// matching route-less descriptor in the feed. All other identity fields must
+// agree. When reports disagree on the route, leave the route-less trip separate.
+func scheduledTripRoutes(entities []*gtfsrt.FeedEntity, skip []bool, opts *ParseRealtimeOptions) map[TripID]string {
+	var missing map[string]bool
+	for i, entity := range entities {
+		if skip[i] {
+			continue
+		}
+		if trip := scheduledEntityTrip(entity); trip != nil && trip.GetRouteId() == "" {
+			if missing == nil {
+				missing = make(map[string]bool)
+			}
+			missing[trip.GetTripId()] = true
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	routes := make(map[TripID]string)
+	for i, entity := range entities {
+		if skip[i] {
+			continue
+		}
+		trip := scheduledEntityTrip(entity)
+		route := trip.GetRouteId()
+		if route == "" || !missing[trip.GetTripId()] {
+			continue
+		}
+		id := parseTripDescriptor(trip, opts)
+		id.RouteID = ""
+		if previous, exists := routes[id]; exists && previous != route {
+			route = ""
+		}
+		routes[id] = route
+	}
+	return routes
+}
+
+// scheduledEntityTrip selects the descriptor shared by ordinary trip updates
+// and vehicle positions. A trip_id is needed to match an omitted route_id.
+func scheduledEntityTrip(entity *gtfsrt.FeedEntity) *gtfsrt.TripDescriptor {
+	trip := entity.GetTripUpdate().GetTrip()
+	if entity.GetTripUpdate() == nil {
+		trip = entity.GetVehicle().GetTrip()
+	}
+	if trip.GetTripId() == "" || trip.GetScheduleRelationship() != gtfsrt.TripDescriptor_SCHEDULED {
+		return nil
+	}
+	return trip
+}
+
 func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error) {
 	var localOpts ParseRealtimeOptions
 	if opts != nil {
@@ -479,6 +531,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	}
 
 	duplicateRuns := indexDuplicateRuns(feedMessage.Entity, shouldSkip, opts)
+	routes := scheduledTripRoutes(feedMessage.Entity, shouldSkip, opts)
 	tripsById := map[realtimeTripKey]*Trip{}
 	vehiclesByID := map[VehicleID]*Vehicle{}
 	tripIDToVehicleID := map[realtimeTripKey]VehicleID{}
@@ -537,6 +590,9 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 		var key realtimeTripKey
 		if trip != nil {
+			if trip.ID.RouteID == "" {
+				trip.ID.RouteID = routes[trip.ID]
+			}
 			key = tripKey(*trip)
 			if trip.IsEntityInMessage {
 				if report, duplicated := duplicateRuns.reports[key]; duplicated && report.entityIndex != i {
