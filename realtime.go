@@ -320,6 +320,69 @@ func tripKey(trip Trip) realtimeTripKey {
 	return key
 }
 
+// duplicateRunMatch distinguishes one known run from several candidates.
+type duplicateRunMatch struct {
+	key       realtimeTripKey
+	ambiguous bool
+}
+
+func (match duplicateRunMatch) with(key realtimeTripKey) duplicateRunMatch {
+	if match.key == (realtimeTripKey{}) {
+		return duplicateRunMatch{key: key}
+	}
+	match.ambiguous = match.ambiguous || match.key != key
+	return match
+}
+
+type duplicateRuns struct {
+	descriptor duplicateRunMatch
+	byVehicle  map[string]duplicateRunMatch
+}
+
+// indexDuplicateRuns reads the trip descriptors before linking positions and
+// alerts, so a run can be resolved regardless of entity order.
+func indexDuplicateRuns(entities []*gtfsrt.FeedEntity, skip []bool, opts *ParseRealtimeOptions) map[TripID]*duplicateRuns {
+	runs := make(map[TripID]*duplicateRuns)
+	for i, entity := range entities {
+		update := entity.GetTripUpdate()
+		descriptor, properties := update.GetTrip(), update.GetTripProperties()
+		if skip[i] || descriptor.GetScheduleRelationship() != gtfsrt.TripDescriptor_DUPLICATED || properties == nil {
+			continue
+		}
+
+		id := parseTripDescriptor(descriptor, opts)
+		key := tripKey(Trip{ID: id, TripProperties: properties})
+		if key == (realtimeTripKey{descriptor: id}) {
+			continue
+		}
+		entry := runs[id]
+		if entry == nil {
+			entry = &duplicateRuns{}
+			runs[id] = entry
+		}
+		entry.descriptor = entry.descriptor.with(key)
+		if vehicleID := update.GetVehicle().GetId(); vehicleID != "" {
+			if entry.byVehicle == nil {
+				entry.byVehicle = make(map[string]duplicateRunMatch)
+			}
+			entry.byVehicle[vehicleID] = entry.byVehicle[vehicleID].with(key)
+		}
+	}
+	return runs
+}
+
+func (runs *duplicateRuns) positionTripKey(descriptor TripID, vehicle *Vehicle) realtimeTripKey {
+	if vehicle.ID != nil {
+		if match, named := runs.byVehicle[vehicle.ID.ID]; named && !match.ambiguous {
+			return match.key
+		}
+	}
+	if !runs.descriptor.ambiguous {
+		return runs.descriptor.key
+	}
+	return realtimeTripKey{descriptor: descriptor}
+}
+
 func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error) {
 	var localOpts ParseRealtimeOptions
 	if opts != nil {
@@ -351,6 +414,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 	}
 
+	duplicateRunsByDescriptor := indexDuplicateRuns(feedMessage.Entity, shouldSkip, opts)
 	tripsById := map[realtimeTripKey]*Trip{}
 	vehiclesByID := map[VehicleID]*Vehicle{}
 	tripIDToVehicleID := map[realtimeTripKey]VehicleID{}
@@ -395,6 +459,11 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		if alert != nil {
 			result.Alerts = append(result.Alerts, *alert)
 			for _, trip := range alertTrips {
+				// The alert keeps the template descriptor. A known duplicate
+				// run already represents it in Trips.
+				if duplicateRunsByDescriptor[trip.ID] != nil {
+					continue
+				}
 				key := tripKey(trip)
 				if _, ok := tripsById[key]; !ok {
 					tripsById[key] = &Trip{}
@@ -405,6 +474,9 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		var key realtimeTripKey
 		if trip != nil {
 			key = tripKey(*trip)
+			if runs := duplicateRunsByDescriptor[trip.ID]; !trip.IsEntityInMessage && runs != nil {
+				key = runs.positionTripKey(trip.ID, vehicle)
+			}
 			if _, ok := tripsById[key]; !ok {
 				tripsById[key] = &Trip{}
 			}
@@ -459,6 +531,9 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	sort.Slice(result.Trips, func(i, j int) bool {
 		a, b := result.Trips[i], result.Trips[j]
 		if a.ID == b.ID {
+			if a.IsEntityInMessage != b.IsEntityInMessage {
+				return a.IsEntityInMessage
+			}
 			return a.EntityIndex < b.EntityIndex
 		}
 		return a.ID.Less(b.ID)
