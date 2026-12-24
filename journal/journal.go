@@ -326,8 +326,9 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 		}
 	}
 
-	// Match by StopSequence whenever both records provide it.
-	// Fall back to StopID only when that ID is unambiguous in both lists.
+	// Prefer StopSequence whenever both records provide it.
+	// For StopID-only matching, uniqueness can be required when selecting
+	// the initial anchor. Positional matching preserves historical behavior.
 	matches := func(
 		existing StopTime,
 		update gtfs.StopTimeUpdate,
@@ -379,13 +380,33 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 	}
 
 	// Locate the first previously known stop in the incoming updates.
+	// Prefer an unambiguous match, but fall back to the first compatible
+	// match to preserve historical StopID-only matching behavior.
 	firstUpdatedStopTimeIndex := -1
+	fallbackIndex := -1
 
 	for i, stopTime := range stopTimes {
+		// Check whether this is a compatible match without requiring
+		// StopID uniqueness.
+		if !matches(stopTime, validUpdates[0], false) {
+			continue
+		}
+
+		// Remember the first compatible match as a fallback.
+		if fallbackIndex == -1 {
+			fallbackIndex = i
+		}
+
+		// Prefer a unique StopID match when one is available.
 		if matches(stopTime, validUpdates[0], true) {
 			firstUpdatedStopTimeIndex = i
 			break
 		}
+	}
+
+	// No unique match? Preserve the first compatible match.
+	if firstUpdatedStopTimeIndex == -1 {
+		firstUpdatedStopTimeIndex = fallbackIndex
 	}
 
 	// No reliable identity match means the incoming updates represent
