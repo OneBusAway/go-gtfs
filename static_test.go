@@ -4048,3 +4048,85 @@ func TestParseStatic_ValidatesFrequencyExactTimes(t *testing.T) {
 		streamedStatic(t, content, ParseStaticOptions{}),
 	)
 }
+
+func TestParseStatic_PreservesRawRouteColors(t *testing.T) {
+	const agency = "agency_id,agency_name,agency_url,agency_timezone\na,b,c,d"
+
+	tests := []struct {
+		name          string
+		routes        string
+		wantColor     string
+		wantTextColor string
+	}{
+		{
+			name: "empty cells",
+			routes: "route_id,route_type,route_color,route_text_color\n" +
+				"r,3,,",
+			wantColor:     "",
+			wantTextColor: "",
+		},
+		{
+			name:          "missing color columns",
+			routes:        "route_id,route_type\nr,3",
+			wantColor:     "",
+			wantTextColor: "",
+		},
+		{
+			name: "whitespace-only values",
+			routes: "route_id,route_type,route_color,route_text_color\n" +
+				"r,3,   ,\t",
+			wantColor:     "   ",
+			wantTextColor: "\t",
+		},
+		{
+			name: "padded values",
+			routes: "route_id,route_type,route_color,route_text_color\n" +
+				"r,3, 123456 , FEDCBA ",
+			wantColor:     " 123456 ",
+			wantTextColor: " FEDCBA ",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			content := newZipBuilder().
+				add("agency.txt", agency).
+				add("routes.txt", tc.routes).
+				build()
+
+			opts := ParseStaticOptions{
+				PreserveRawRouteColors: true,
+			}
+
+			static, err := ParseStatic(content, opts)
+			if err != nil {
+				t.Fatalf("ParseStatic() error = %v", err)
+			}
+
+			if len(static.Routes) != 1 {
+				t.Fatalf(
+					"expected 1 route, got %d",
+					len(static.Routes),
+				)
+			}
+
+			route := static.Routes[0]
+
+			if route.Color != tc.wantColor {
+				t.Errorf(
+					"Color = %q, want %q",
+					route.Color,
+					tc.wantColor,
+				)
+			}
+
+			if route.TextColor != tc.wantTextColor {
+				t.Errorf(
+					"TextColor = %q, want %q",
+					route.TextColor,
+					tc.wantTextColor,
+				)
+			}
+		})
+	}
+}
