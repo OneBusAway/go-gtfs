@@ -65,6 +65,16 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+type FrequencyOverlappingWindow struct {
+	TripID    string
+	StartTime string
+	EndTime   string
+}
+
+func (w FrequencyOverlappingWindow) Error() string {
+	return fmt.Sprintf("frequency %q to %q for trip %q overlaps an earlier window; row ignored", w.StartTime, w.EndTime, w.TripID)
+}
+
 type MissingColumns struct {
 	Columns []string
 }
