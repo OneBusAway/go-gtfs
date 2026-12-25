@@ -402,6 +402,14 @@ type ParseStaticOptions struct {
 	// dominate the memory of a parsed feed, so callers that do not need
 	// arrival and departure times can save most of it.
 	StopTimes StopTimesMode
+
+	// PreserveRawRouteColors keeps route_color and route_text_color values
+	// exactly as they appear in routes.txt. Empty cells and missing columns
+	// remain empty, and whitespace is preserved.
+	//
+	// When false, the parser trims whitespace and applies GTFS defaults:
+	// FFFFFF for route_color and 000000 for route_text_color.
+	PreserveRawRouteColors bool
 }
 
 // StopTimesMode controls how ParseStatic loads stop_times.txt.
@@ -518,7 +526,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 			File: constants.RoutesFile,
 			Action: func(file *csv.File) (w []warnings.StaticWarning) {
 				var networkIDs []string
-				result.Routes, networkIDs = parseRoutes(file, result.Agencies)
+				result.Routes, networkIDs = parseRoutes(file, result.Agencies, opts.PreserveRawRouteColors)
 				routeIdToRoute = routesByID(result.Routes)
 				if !networkFilesPresent {
 					result.Networks = networksFromRoutes(result.Routes, networkIDs)
@@ -986,7 +994,7 @@ func parseAgencies(csv *csv.File) ([]Agency, []warnings.StaticWarning) {
 
 // parseRoutes reads routes.txt. networkIDs holds each returned route's
 // network_id, or is nil when routes.txt has no network_id column.
-func parseRoutes(csv *csv.File, agencies []Agency) (routes []Route, networkIDs []string) {
+func parseRoutes(csv *csv.File, agencies []Agency, preserveRawRouteColors bool) (routes []Route, networkIDs []string) {
 	idColumn := csv.RequiredColumn("route_id")
 	agencyIDColumn := csv.OptionalColumn("agency_id")
 	colorColumn := csv.OptionalColumn("route_color")
@@ -1024,11 +1032,19 @@ func parseRoutes(csv *csv.File, agencies []Agency) (routes []Route, networkIDs [
 			log.Printf("skipping route %s: no agency ID provided but no unique agency", routeID)
 			continue
 		}
+		routeColor := colorColumn.Read()
+		routeTextColor := textColorColumn.Read()
+
+		if !preserveRawRouteColors {
+			routeColor = cmp.Or(strings.TrimSpace(routeColor), "FFFFFF")
+			routeTextColor = cmp.Or(strings.TrimSpace(routeTextColor), "000000")
+		}
+
 		route := Route{
 			Id:                routeID,
 			Agency:            agency,
-			Color:             cmp.Or(strings.TrimSpace(colorColumn.Read()), "FFFFFF"),
-			TextColor:         cmp.Or(strings.TrimSpace(textColorColumn.Read()), "000000"),
+			Color:             routeColor,
+			TextColor:         routeTextColor,
 			ShortName:         shortNameColumn.Read(),
 			LongName:          longNameColumn.Read(),
 			Description:       descriptionColumn.Read(),
