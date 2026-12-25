@@ -47,6 +47,7 @@ func parseTranslations(csv *csv.File) ([]Translation, []warnings.StaticWarning) 
 	var translations []Translation
 	var w []warnings.StaticWarning
 	values := stringInterner{}
+	seen := make(map[translationKey]bool)
 	for csv.NextRow() {
 		t := Translation{
 			TableName:   tableNameColumn.Read(),
@@ -78,6 +79,15 @@ func parseTranslations(csv *csv.File) ([]Translation, []warnings.StaticWarning) 
 			w = append(w, warnings.NewStaticWarning(csv, warnings.TranslationInvalid{Reason: reason}))
 			continue
 		}
+		key := translationKey{
+			table: t.TableName, field: t.FieldName, language: t.Language, recordID: t.RecordId,
+			recordSubID: translationRecordSubID(t.TableName, t.RecordSubId), value: t.FieldValue,
+		}
+		if seen[key] {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.TranslationInvalid{Reason: "duplicate translation selector"}))
+			continue
+		}
+		seen[key] = true
 		for _, f := range []*string{&t.TableName, &t.FieldName, &t.Language, &t.Translation, &t.RecordId, &t.RecordSubId, &t.FieldValue} {
 			*f = values.intern(*f)
 		}
