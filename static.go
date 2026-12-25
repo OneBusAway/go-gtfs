@@ -1237,6 +1237,8 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 		stops[stopIdToIndex[stopId]].Parent = &stops[parentStopIndex]
 	}
 
+	w = append(w, removeStopParentCycles(stops)...)
+
 	// Inherit wheelchair boarding from parent stops if specified.
 	if inheritWheelchairBoarding {
 		for i := range stops {
@@ -1246,6 +1248,36 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 	}
 
 	return stops, w
+}
+
+// removeStopParentCycles disconnects the cycle itself while preserving
+// the parent relationships of stops that only lead to it.
+func removeStopParentCycles(stops []Stop) []warnings.StaticWarning {
+	var result []warnings.StaticWarning
+	walk := make(map[*Stop]int)
+	for i := range stops {
+		for stop := &stops[i]; stop.Parent != nil; stop = stop.Parent {
+			if first, seen := walk[stop]; seen {
+				if first == i {
+					for member := stop; ; {
+						parent := member.Parent
+						member.Parent = nil
+						result = append(result, warnings.NewFileWarning(constants.StopsFile, warnings.StopParentCycle{
+							StopID:   member.Id,
+							ParentID: parent.Id,
+						}))
+						if parent == stop {
+							break
+						}
+						member = parent
+					}
+				}
+				break
+			}
+			walk[stop] = i
+		}
+	}
+	return result
 }
 
 func parseLocationGroups(csv *csv.File) ([]LocationGroup, []warnings.StaticWarning) {
