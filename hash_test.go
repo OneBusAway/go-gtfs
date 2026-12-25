@@ -183,6 +183,22 @@ func TestHashTrip(t *testing.T) {
 }
 
 func TestHashVehicle(t *testing.T) {
+	t.Run("wheelchair accessibility", func(t *testing.T) {
+		digest := func(accessibility *gtfsrt.VehicleDescriptor_WheelchairAccessible) uint64 {
+			vehicle := mkVehicle()
+			vehicle.WheelchairAccessible = accessibility
+			h := fnv.New64a()
+			vehicle.Hash(h)
+			return h.Sum64()
+		}
+		if digest(gtfsrt.VehicleDescriptor_WHEELCHAIR_ACCESSIBLE.Enum()) == digest(gtfsrt.VehicleDescriptor_WHEELCHAIR_INACCESSIBLE.Enum()) {
+			t.Error("hash did not reflect a change in wheelchair accessibility")
+		}
+		if digest(gtfsrt.VehicleDescriptor_NO_VALUE.Enum()) == digest(nil) {
+			t.Error("hash did not distinguish NO_VALUE from absent accessibility")
+		}
+	})
+
 	for _, tc := range []struct {
 		field  string
 		getter func(v *Vehicle) any
