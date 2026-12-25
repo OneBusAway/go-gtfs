@@ -165,6 +165,16 @@ func (stop *Stop) Root() *Stop {
 	}
 }
 
+// EffectiveWheelchairBoarding returns the stop's explicit value, or its
+// parent station's value when the stop does not specify one.
+func (stop Stop) EffectiveWheelchairBoarding() WheelchairBoarding {
+	if stop.WheelchairBoarding == WheelchairBoarding_NotSpecified &&
+		stop.Parent != nil && stop.Parent.Type == StopType_Station {
+		return stop.Parent.WheelchairBoarding
+	}
+	return stop.WheelchairBoarding
+}
+
 type Transfer struct {
 	// From and To are nil when a linked-trip transfer (TransferType_InSeat
 	// or TransferType_InSeatNotAllowed) omits from_stop_id or to_stop_id.
@@ -1190,9 +1200,7 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 	if inheritWheelchairBoarding {
 		for i := range stops {
 			stop := &stops[i]
-			if stop.Parent != nil && stop.Parent.Type == StopType_Station && stop.WheelchairBoarding == WheelchairBoarding_NotSpecified {
-				stop.WheelchairBoarding = stop.Parent.WheelchairBoarding
-			}
+			stop.WheelchairBoarding = stop.EffectiveWheelchairBoarding()
 		}
 	}
 
