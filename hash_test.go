@@ -20,6 +20,24 @@ func BenchmarkHashTrip(b *testing.B) {
 }
 
 func TestHashTrip(t *testing.T) {
+	t.Run("modified trip selector", func(t *testing.T) {
+		digest := func(modificationID, affectedTripID string) uint64 {
+			trip := Trip{ID: TripID{ModifiedTrip: ModifiedTripSelector{
+				ModificationsID: modificationID,
+				AffectedTripID:  affectedTripID,
+			}}}
+			h := fnv.New64a()
+			trip.Hash(h)
+			return h.Sum64()
+		}
+		if digest("detour-a", "trip-a") == digest("detour-a", "trip-b") {
+			t.Error("hash did not change for a different affected trip")
+		}
+		if digest("detour-a", "trip-a") == digest("detour-b", "trip-a") {
+			t.Error("hash did not change for a different detour")
+		}
+	})
+
 	for _, tc := range []struct {
 		field  string
 		getter func(t *Trip) any
