@@ -65,6 +65,14 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+type LocationDuplicateID struct {
+	LocationID string
+}
+
+func (w LocationDuplicateID) Error() string {
+	return fmt.Sprintf("location %q has a duplicate id; feature ignored", w.LocationID)
+}
+
 type MissingColumns struct {
 	Columns []string
 }

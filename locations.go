@@ -71,6 +71,7 @@ func parseLocations(content []byte) ([]Location, []warnings.StaticWarning, error
 	}
 
 	var locations []Location
+	seen := make(map[string]bool)
 	var w []warnings.StaticWarning
 	for _, rawFeature := range collection.Features {
 		var feature geoJSONFeature
@@ -88,6 +89,10 @@ func parseLocations(content []byte) ([]Location, []warnings.StaticWarning, error
 			}))
 			continue
 		}
+		if seen[id] {
+			w = append(w, warnings.NewFileWarning(constants.LocationsGeoJSONFile, warnings.LocationDuplicateID{LocationID: id}))
+			continue
+		}
 		geometry, droppedHoles, err := parseLocationGeometry(feature.Geometry)
 		if err != nil {
 			w = append(w, warnings.NewFileWarning(constants.LocationsGeoJSONFile, warnings.LocationInvalidGeometry{
@@ -102,6 +107,7 @@ func parseLocations(content []byte) ([]Location, []warnings.StaticWarning, error
 				Reason:     reason,
 			}))
 		}
+		seen[id] = true
 		locations = append(locations, Location{
 			Id:          id,
 			Name:        jsonScalarString(properties["stop_name"]),
