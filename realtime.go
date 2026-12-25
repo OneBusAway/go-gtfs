@@ -169,6 +169,10 @@ type CongestionLevel = gtfsrt.VehiclePosition_CongestionLevel
 type OccupancyStatus = gtfsrt.VehiclePosition_OccupancyStatus
 
 type Vehicle struct {
+	// WheelchairAccessible is the optional realtime accessibility override.
+	// A position report's explicit value takes precedence over a trip update.
+	WheelchairAccessible *gtfsrt.VehicleDescriptor_WheelchairAccessible
+
 	ID *VehicleID
 
 	Trip *Trip
@@ -747,8 +751,9 @@ func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) 
 		return trip, nil, true
 	}
 	vehicle := &Vehicle{
-		ID:                parseVehicleDescriptor(tripUpdate.Vehicle),
-		IsEntityInMessage: false,
+		ID:                   parseVehicleDescriptor(tripUpdate.Vehicle),
+		WheelchairAccessible: tripUpdate.Vehicle.WheelchairAccessible,
+		IsEntityInMessage:    false,
 	}
 	return trip, vehicle, true
 }
@@ -770,6 +775,9 @@ func parseVehicle(vehiclePosition *gtfsrt.VehiclePosition, opts *ParseRealtimeOp
 		OccupancyPercentage:  vehiclePosition.OccupancyPercentage,
 		MultiCarriageDetails: vehiclePosition.GetMultiCarriageDetails(),
 		IsEntityInMessage:    true,
+	}
+	if descriptor := vehiclePosition.GetVehicle(); descriptor != nil {
+		vehicle.WheelchairAccessible = descriptor.WheelchairAccessible
 	}
 	if vehiclePosition.Trip == nil {
 		return nil, vehicle
@@ -809,7 +817,13 @@ func mergeTrip(t *Trip, new Trip) {
 func mergeVehicle(v *Vehicle, new Vehicle) {
 	v.ID = new.ID
 	if !new.IsEntityInMessage {
+		if new.WheelchairAccessible != nil && (!v.IsEntityInMessage || v.WheelchairAccessible == nil) {
+			v.WheelchairAccessible = new.WheelchairAccessible
+		}
 		return
+	}
+	if new.WheelchairAccessible == nil {
+		new.WheelchairAccessible = v.WheelchairAccessible
 	}
 	*v = new
 }
