@@ -2552,6 +2552,11 @@ func (r *shapeReader) eachRow(accept func(shapeID string, row ShapeRow) bool) {
 			continue
 		}
 
+		if math.Abs(*shapePtLat) > 90 || math.Abs(*shapePtLon) > 180 || *shapePtSequence < 0 {
+			log.Printf("Skipping shape point for shape_id %q with out-of-range coordinates or sequence %d", shapeID, *shapePtSequence)
+			continue
+		}
+
 		row := ShapeRow{
 			ShapePtLat:        *shapePtLat,
 			ShapePtLon:        *shapePtLon,
