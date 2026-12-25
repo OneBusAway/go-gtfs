@@ -1738,4 +1738,155 @@ func TestScheduledTripLinksWithOptionalRouteOmitted(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("ambiguous conflicting routes leave route-less trip separate", func(t *testing.T) {
+		vehicle := &gtfsrt.VehicleDescriptor{Id: proto.String("bus")}
+		wire, err := proto.Marshal(&gtfsrt.FeedMessage{
+			Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: proto.String("2.0")},
+			Entity: []*gtfsrt.FeedEntity{
+				{Id: proto.String("update-a"), TripUpdate: &gtfsrt.TripUpdate{
+					Trip: &gtfsrt.TripDescriptor{
+						TripId:      proto.String("trip"),
+						RouteId:     proto.String("route-a"),
+						StartDate:   proto.String("20261224"),
+						StartTime:   proto.String("08:00:00"),
+						DirectionId: proto.Uint32(0),
+					},
+					StopTimeUpdate: []*gtfsrt.TripUpdate_StopTimeUpdate{{
+						StopSequence: proto.Uint32(10), Arrival: &gtfsrt.TripUpdate_StopTimeEvent{Delay: proto.Int32(60)},
+					}},
+				}},
+				{Id: proto.String("update-b"), TripUpdate: &gtfsrt.TripUpdate{
+					Trip: &gtfsrt.TripDescriptor{
+						TripId:      proto.String("trip"),
+						RouteId:     proto.String("route-b"),
+						StartDate:   proto.String("20261224"),
+						StartTime:   proto.String("08:00:00"),
+						DirectionId: proto.Uint32(0),
+					},
+					StopTimeUpdate: []*gtfsrt.TripUpdate_StopTimeUpdate{{
+						StopSequence: proto.Uint32(10), Arrival: &gtfsrt.TripUpdate_StopTimeEvent{Delay: proto.Int32(120)},
+					}},
+				}},
+				{Id: proto.String("vehicle-position"), Vehicle: &gtfsrt.VehiclePosition{
+					Trip: &gtfsrt.TripDescriptor{
+						TripId:      proto.String("trip"),
+						StartDate:   proto.String("20261224"),
+						StartTime:   proto.String("08:00:00"),
+						DirectionId: proto.Uint32(0),
+					},
+					Vehicle:  vehicle,
+					Position: &gtfsrt.Position{Latitude: proto.Float32(47.6), Longitude: proto.Float32(-122.3)},
+				}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		feed, err := gtfs.ParseRealtime(wire, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(feed.Trips) != 3 {
+			t.Fatalf("got %d trips, want 3 (route-a, route-b, and separate route-less trip)", len(feed.Trips))
+		}
+		if len(feed.Vehicles) != 1 || feed.Vehicles[0].Trip == nil {
+			t.Fatalf("expected one vehicle with a trip, got %+v", feed.Vehicles)
+		}
+		positionTrip := feed.Vehicles[0].Trip
+		if positionTrip.ID.RouteID != "" {
+			t.Errorf("route-less vehicle trip got route %q, want empty string", positionTrip.ID.RouteID)
+		}
+		if len(positionTrip.StopTimeUpdates) != 0 {
+			t.Errorf("route-less vehicle trip got %d predictions, want 0", len(positionTrip.StopTimeUpdates))
+		}
+	})
+
+	t.Run("route-less alert informed entity gets unambiguous scheduled trip route", func(t *testing.T) {
+		wire, err := proto.Marshal(&gtfsrt.FeedMessage{
+			Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: proto.String("2.0")},
+			Entity: []*gtfsrt.FeedEntity{
+				{Id: proto.String("trip-update"), TripUpdate: &gtfsrt.TripUpdate{
+					Trip: &gtfsrt.TripDescriptor{
+						TripId:    proto.String("trip"),
+						RouteId:   proto.String("route"),
+						StartDate: proto.String("20261224"),
+					},
+				}},
+				{Id: proto.String("alert"), Alert: &gtfsrt.Alert{
+					InformedEntity: []*gtfsrt.EntitySelector{{
+						Trip: &gtfsrt.TripDescriptor{
+							TripId:    proto.String("trip"),
+							StartDate: proto.String("20261224"),
+						},
+					}},
+				}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		feed, err := gtfs.ParseRealtime(wire, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(feed.Trips) != 1 {
+			t.Fatalf("got %d trips, want 1", len(feed.Trips))
+		}
+		if feed.Trips[0].ID.RouteID != "route" {
+			t.Errorf("trip route = %q, want route", feed.Trips[0].ID.RouteID)
+		}
+		if len(feed.Alerts) != 1 || len(feed.Alerts[0].InformedEntities) != 1 || feed.Alerts[0].InformedEntities[0].TripID == nil {
+			t.Fatalf("unexpected alerts: %+v", feed.Alerts)
+		}
+		if got := feed.Alerts[0].InformedEntities[0].TripID.RouteID; got != "route" {
+			t.Errorf("alert informed entity trip route = %q, want route", got)
+		}
+	})
+
+	t.Run("ambiguous conflicting routes leave route-less alert informed entity separate", func(t *testing.T) {
+		wire, err := proto.Marshal(&gtfsrt.FeedMessage{
+			Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: proto.String("2.0")},
+			Entity: []*gtfsrt.FeedEntity{
+				{Id: proto.String("update-a"), TripUpdate: &gtfsrt.TripUpdate{
+					Trip: &gtfsrt.TripDescriptor{
+						TripId:    proto.String("trip"),
+						RouteId:   proto.String("route-a"),
+						StartDate: proto.String("20261224"),
+					},
+				}},
+				{Id: proto.String("update-b"), TripUpdate: &gtfsrt.TripUpdate{
+					Trip: &gtfsrt.TripDescriptor{
+						TripId:    proto.String("trip"),
+						RouteId:   proto.String("route-b"),
+						StartDate: proto.String("20261224"),
+					},
+				}},
+				{Id: proto.String("alert"), Alert: &gtfsrt.Alert{
+					InformedEntity: []*gtfsrt.EntitySelector{{
+						Trip: &gtfsrt.TripDescriptor{
+							TripId:    proto.String("trip"),
+							StartDate: proto.String("20261224"),
+						},
+					}},
+				}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		feed, err := gtfs.ParseRealtime(wire, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(feed.Trips) != 3 {
+			t.Fatalf("got %d trips, want 3 (route-a, route-b, and separate route-less alert trip)", len(feed.Trips))
+		}
+		if len(feed.Alerts) != 1 || len(feed.Alerts[0].InformedEntities) != 1 || feed.Alerts[0].InformedEntities[0].TripID == nil {
+			t.Fatalf("unexpected alerts: %+v", feed.Alerts)
+		}
+		if got := feed.Alerts[0].InformedEntities[0].TripID.RouteID; got != "" {
+			t.Errorf("alert informed entity trip route = %q, want empty string", got)
+		}
+	})
 }
