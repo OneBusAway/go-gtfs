@@ -1254,6 +1254,8 @@ func parseLocationGroupStops(csv *csv.File, groups []LocationGroup, stopIdToStop
 		return w
 	}
 
+	type membership struct{ groupID, stopID string }
+	seen := make(map[membership]bool)
 	idToGroup := map[string]*LocationGroup{}
 	for i := range groups {
 		idToGroup[groups[i].Id] = &groups[i]
@@ -1279,6 +1281,12 @@ func parseLocationGroupStops(csv *csv.File, groups []LocationGroup, stopIdToStop
 			}))
 			continue
 		}
+		key := membership{groupID, stopID}
+		if seen[key] {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.LocationGroupDuplicateStop{GroupID: groupID, StopID: stopID}))
+			continue
+		}
+		seen[key] = true
 		group.Stops = append(group.Stops, stop)
 	}
 	return w

@@ -65,6 +65,15 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+type LocationGroupDuplicateStop struct {
+	GroupID string
+	StopID  string
+}
+
+func (w LocationGroupDuplicateStop) Error() string {
+	return fmt.Sprintf("location group %q already includes stop %q; duplicate row ignored", w.GroupID, w.StopID)
+}
+
 type MissingColumns struct {
 	Columns []string
 }
