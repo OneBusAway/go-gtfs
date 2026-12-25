@@ -1151,6 +1151,19 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 		parentStopId := parentStationColumn.Read()
 		rawType := typeColumn.Read()
 		stopType, ok := parseStopType(rawType)
+		coordinate := func(column, value string, limit float64) *float64 {
+			if strings.TrimSpace(value) == "" {
+				return nil
+			}
+			number := parseFiniteFloat64(value)
+			if number == nil || math.Abs(*number) > limit {
+				w = append(w, warnings.NewStaticWarning(csv, warnings.StopInvalidCoordinate{
+					StopID: stopID, Column: column, Value: value,
+				}))
+				return nil
+			}
+			return number
+		}
 		stop := Stop{
 			Id:                 stopID,
 			Code:               codeColumn.Read(),
@@ -1158,8 +1171,8 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 			TtsName:            ttsNameColumn.Read(),
 			Description:        descriptionColumn.Read(),
 			ZoneId:             zoneIdColumn.Read(),
-			Longitude:          parseFiniteFloat64(longitudeColumn.Read()),
-			Latitude:           parseFiniteFloat64(latitudeColumn.Read()),
+			Longitude:          coordinate("stop_lon", longitudeColumn.Read(), 180),
+			Latitude:           coordinate("stop_lat", latitudeColumn.Read(), 90),
 			Url:                urlColumn.Read(),
 			Type:               stopType,
 			Timezone:           timezoneColumn.Read(),

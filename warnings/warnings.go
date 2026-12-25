@@ -65,6 +65,16 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+type StopInvalidCoordinate struct {
+	StopID string
+	Column string
+	Value  string
+}
+
+func (w StopInvalidCoordinate) Error() string {
+	return fmt.Sprintf("stop %q has invalid %s %q; read as unset", w.StopID, w.Column, w.Value)
+}
+
 type MissingColumns struct {
 	Columns []string
 }
