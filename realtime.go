@@ -294,6 +294,25 @@ type Alert struct {
 	TTSDescription []AlertText
 }
 
+// ActiveAt reports whether the alert applies at the given time. An empty set of active
+// periods applies at all times. A specified start is inclusive and a
+// specified end is exclusive. Deleted alerts are inactive.
+func (alert Alert) ActiveAt(at time.Time) bool {
+	if alert.IsDeleted {
+		return false
+	}
+	if len(alert.ActivePeriods) == 0 {
+		return true
+	}
+	for _, period := range alert.ActivePeriods {
+		if (period.StartsAt == nil || !at.Before(*period.StartsAt)) &&
+			(period.EndsAt == nil || at.Before(*period.EndsAt)) {
+			return true
+		}
+	}
+	return false
+}
+
 type AlertCause = gtfsrt.Alert_Cause
 
 const (
