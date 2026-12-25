@@ -101,16 +101,17 @@ type StopTimeUpdateScheduleRelationship = gtfsrt.TripUpdate_StopTimeUpdate_Sched
 
 // TODO: shouldn't this just be StopTime?
 type StopTimeUpdate struct {
+	StopSequence         *uint32
+	StopID               *string
+	Arrival              *StopTimeEvent
+	Departure            *StopTimeEvent
+	NyctTrack            *string
+	AssignedStopID       *string
+	ScheduleRelationship StopTimeUpdateScheduleRelationship
+
 	// DepartureOccupancyStatus is the predicted occupancy just after leaving
 	// this stop, including when the feed supplies it without a time prediction.
 	DepartureOccupancyStatus *OccupancyStatus
-	StopSequence             *uint32
-	StopID                   *string
-	Arrival                  *StopTimeEvent
-	Departure                *StopTimeEvent
-	NyctTrack                *string
-	AssignedStopID           *string
-	ScheduleRelationship     StopTimeUpdateScheduleRelationship
 }
 
 func (stopTimeUpdate *StopTimeUpdate) GetArrival() StopTimeEvent {
