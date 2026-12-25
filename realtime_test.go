@@ -1890,3 +1890,31 @@ func TestScheduledTripLinksWithOptionalRouteOmitted(t *testing.T) {
 		}
 	})
 }
+
+func TestParseRealtime_AlertRouteTypeTaxiService(t *testing.T) {
+	wire, err := proto.Marshal(&gtfsrt.FeedMessage{
+		Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: proto.String("2.0")},
+		Entity: []*gtfsrt.FeedEntity{{
+			Id: ptr("taxi-alert"),
+			Alert: &gtfsrt.Alert{
+				InformedEntity: []*gtfsrt.EntitySelector{{
+					RouteType: proto.Int32(int32(gtfs.RouteType_TaxiService)),
+				}},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	feed, err := gtfs.ParseRealtime(wire, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(feed.Alerts) != 1 || len(feed.Alerts[0].InformedEntities) != 1 {
+		t.Fatalf("got alerts = %+v, want 1 alert with 1 informed entity", feed.Alerts)
+	}
+	if got := feed.Alerts[0].InformedEntities[0].RouteType; got != gtfs.RouteType_TaxiService {
+		t.Errorf("AlertInformedEntity.RouteType = %v (%s), want RouteType_TaxiService", got, got)
+	}
+}
