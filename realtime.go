@@ -35,6 +35,11 @@ type Realtime struct {
 	// Stops contains dynamically added stop payloads in feed order.
 	Stops []*gtfsrt.Stop
 
+	// PayloadlessDeletions contains IDs of entities with is_deleted set and
+	// no supported payload, in feed order. A consumer can use an ID to
+	// remove an entity without guessing which payload it carried.
+	PayloadlessDeletions []string
+
 	// StopEntities includes feed metadata alongside the same payloads as Stops.
 	StopEntities []RealtimeStopEntity
 }
@@ -653,6 +658,10 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			result.StopEntities = append(result.StopEntities, RealtimeStopEntity{EntityID: entity.GetId(), IsDeleted: entity.GetIsDeleted(), Stop: payload})
 			continue
 		} else {
+			if entity.GetIsDeleted() && entity.GetId() != "" &&
+				entity.GetShape() == nil && entity.GetTripModifications() == nil {
+				result.PayloadlessDeletions = append(result.PayloadlessDeletions, entity.GetId())
+			}
 			continue
 		}
 
