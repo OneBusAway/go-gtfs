@@ -65,6 +65,13 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+type FeedInfoInvertedDates struct {
+}
+
+func (w FeedInfoInvertedDates) Error() string {
+	return "feed_end_date is before feed_start_date; both bounds read as unset"
+}
+
 type MissingColumns struct {
 	Columns []string
 }

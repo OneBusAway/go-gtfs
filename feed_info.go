@@ -75,6 +75,10 @@ func parseFeedInfo(csv *csv.File, timezone *time.Location) (*FeedInfo, []warning
 			ContactEmail:    contactEmailColumn.Read(),
 			ContactUrl:      contactUrlColumn.Read(),
 		}
+		if info.StartDate != nil && info.EndDate != nil && info.EndDate.Before(*info.StartDate) {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.FeedInfoInvertedDates{}))
+			info.StartDate, info.EndDate = nil, nil
+		}
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
 			w = append(w, warnings.NewStaticWarning(csv, warnings.FeedInfoMissingValues{Columns: missingKeys}))
 		}
