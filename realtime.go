@@ -456,12 +456,14 @@ func scheduledTripRoutes(entities []*gtfsrt.FeedEntity, skip []bool, opts *Parse
 		if skip[i] {
 			continue
 		}
-		if trip := scheduledEntityTrip(entity); trip != nil && trip.GetRouteId() == "" {
-			if missing == nil {
-				missing = make(map[string]bool)
+		forEachScheduledEntityTrip(entity, func(trip *gtfsrt.TripDescriptor) {
+			if trip.GetRouteId() == "" {
+				if missing == nil {
+					missing = make(map[string]bool)
+				}
+				missing[trip.GetTripId()] = true
 			}
-			missing[trip.GetTripId()] = true
-		}
+		})
 	}
 	if len(missing) == 0 {
 		return nil
@@ -471,32 +473,39 @@ func scheduledTripRoutes(entities []*gtfsrt.FeedEntity, skip []bool, opts *Parse
 		if skip[i] {
 			continue
 		}
-		trip := scheduledEntityTrip(entity)
-		route := trip.GetRouteId()
-		if route == "" || !missing[trip.GetTripId()] {
-			continue
-		}
-		id := parseTripDescriptor(trip, opts)
-		id.RouteID = ""
-		if previous, exists := routes[id]; exists && previous != route {
-			route = ""
-		}
-		routes[id] = route
+		forEachScheduledEntityTrip(entity, func(trip *gtfsrt.TripDescriptor) {
+			route := trip.GetRouteId()
+			if route == "" || !missing[trip.GetTripId()] {
+				return
+			}
+			id := parseTripDescriptor(trip, opts)
+			id.RouteID = ""
+			if previous, exists := routes[id]; exists && previous != route {
+				route = ""
+			}
+			routes[id] = route
+		})
 	}
 	return routes
 }
 
-// scheduledEntityTrip selects the descriptor shared by ordinary trip updates
-// and vehicle positions. A trip_id is needed to match an omitted route_id.
-func scheduledEntityTrip(entity *gtfsrt.FeedEntity) *gtfsrt.TripDescriptor {
-	trip := entity.GetTripUpdate().GetTrip()
-	if entity.GetTripUpdate() == nil {
-		trip = entity.GetVehicle().GetTrip()
+// forEachScheduledEntityTrip calls fn for each scheduled trip descriptor on an
+// entity (trip update, vehicle position, or alert informed entity) with a trip_id.
+func forEachScheduledEntityTrip(entity *gtfsrt.FeedEntity, fn func(*gtfsrt.TripDescriptor)) {
+	check := func(trip *gtfsrt.TripDescriptor) {
+		if trip.GetTripId() != "" && trip.GetScheduleRelationship() == gtfsrt.TripDescriptor_SCHEDULED {
+			fn(trip)
+		}
 	}
-	if trip.GetTripId() == "" || trip.GetScheduleRelationship() != gtfsrt.TripDescriptor_SCHEDULED {
-		return nil
+	if entity.GetTripUpdate() != nil {
+		check(entity.GetTripUpdate().GetTrip())
+	} else if entity.GetVehicle() != nil {
+		check(entity.GetVehicle().GetTrip())
+	} else if entity.GetAlert() != nil {
+		for _, informed := range entity.GetAlert().GetInformedEntity() {
+			check(informed.GetTrip())
+		}
 	}
-	return trip
 }
 
 func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error) {
@@ -562,7 +571,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			trip, vehicle = parseVehicle(vehiclePosition, opts)
 			ok = true
 		} else if entityAlert := entity.Alert; entityAlert != nil {
-			alert, alertTrips = parseAlert(entity.GetId(), entityAlert, opts)
+			alert, alertTrips = parseAlert(entity.GetId(), entityAlert, routes, opts)
 			alert.IsDeleted = entity.GetIsDeleted()
 			ok = true
 		} else {
@@ -888,7 +897,7 @@ func parseVehicleDescriptor(vehicleDesc *gtfsrt.VehicleDescriptor) *VehicleID {
 	return &vehicleID
 }
 
-func parseAlert(ID string, alert *gtfsrt.Alert, opts *ParseRealtimeOptions) (*Alert, []Trip) {
+func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *ParseRealtimeOptions) (*Alert, []Trip) {
 	var activePeriods []AlertActivePeriod
 	for _, entity := range alert.GetActivePeriod() {
 		activePeriods = append(activePeriods, AlertActivePeriod{
@@ -903,6 +912,11 @@ func parseAlert(ID string, alert *gtfsrt.Alert, opts *ParseRealtimeOptions) (*Al
 	var informedRouteOrder []string
 	for _, entity := range alert.GetInformedEntity() {
 		tripIDOrNil := parseOptionalTripDescriptor(entity.Trip, opts)
+		if tripIDOrNil != nil && tripIDOrNil.ID != "" &&
+			tripIDOrNil.ScheduleRelationship == gtfsrt.TripDescriptor_SCHEDULED &&
+			tripIDOrNil.RouteID == "" {
+			tripIDOrNil.RouteID = routes[*tripIDOrNil]
+		}
 
 		// Handle the case where the trip descriptor's doesn't map to a trip instance but the route ID is not.
 		// In such cases, we can inform the route in one or both directions.
