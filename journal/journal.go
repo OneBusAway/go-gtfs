@@ -215,7 +215,6 @@ func (trip *Trip) update(tripUpdate *gtfs.Trip, feedCreatedAt time.Time) {
 	}
 
 	stopTimeUpdates := tripUpdate.StopTimeUpdates
-	p := createPartition(trip.StopTimes, stopTimeUpdates)
 
 	vehicle := tripUpdate.GetVehicle()
 
@@ -228,6 +227,11 @@ func (trip *Trip) update(tripUpdate *gtfs.Trip, feedCreatedAt time.Time) {
 	trip.LastObserved = feedCreatedAt
 	trip.MarkedPast = nil
 	trip.NumUpdates += 1
+
+	if len(stopTimeUpdates) == 0 && !tripUpdate.IsEntityInMessage && vehicle.IsEntityInMessage {
+		return
+	}
+	p := createPartition(trip.StopTimes, stopTimeUpdates)
 
 	// Mark old stop times as past
 	for i := range p.past {
