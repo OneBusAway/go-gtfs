@@ -20,7 +20,16 @@ type Realtime struct {
 
 	Vehicles []Vehicle
 
+	// TripModifications holds detour messages and the entity IDs used to refer to them.
+	TripModifications []RealtimeTripModification
+
 	Alerts []Alert
+}
+
+// RealtimeTripModification is a detour payload and its feed entity ID.
+type RealtimeTripModification struct {
+	EntityID     string
+	Modification *gtfsrt.TripModifications
 }
 
 type Trip struct {
@@ -57,6 +66,12 @@ func (trip *Trip) GetVehicle() Vehicle {
 
 type TripScheduleRelationship = gtfsrt.TripDescriptor_ScheduleRelationship
 
+// ModifiedTripSelector identifies an affected trip in a realtime detour.
+type ModifiedTripSelector struct {
+	ModificationsID string
+	AffectedTripID  string
+}
+
 type TripID struct {
 	ID          string
 	RouteID     string
@@ -69,6 +84,10 @@ type TripID struct {
 	StartDate    time.Time
 
 	ScheduleRelationship TripScheduleRelationship
+
+	// ModifiedTrip identifies a trip when the descriptor uses a detour
+	// selector in place of trip_id and its other usual identity fields.
+	ModifiedTrip ModifiedTripSelector
 }
 
 // Define ordering on trip ids for test consistency
@@ -94,7 +113,13 @@ func (t1 TripID) Less(t2 TripID) bool {
 	if t1.HasStartDate && !t1.StartDate.Equal(t2.StartDate) {
 		return t1.StartDate.Before(t2.StartDate)
 	}
-	return t1.ScheduleRelationship < t2.ScheduleRelationship
+	if t1.ScheduleRelationship != t2.ScheduleRelationship {
+		return t1.ScheduleRelationship < t2.ScheduleRelationship
+	}
+	if t1.ModifiedTrip.ModificationsID != t2.ModifiedTrip.ModificationsID {
+		return t1.ModifiedTrip.ModificationsID < t2.ModifiedTrip.ModificationsID
+	}
+	return t1.ModifiedTrip.AffectedTripID < t2.ModifiedTrip.AffectedTripID
 }
 
 type StopTimeUpdateScheduleRelationship = gtfsrt.TripUpdate_StopTimeUpdate_ScheduleRelationship
@@ -562,6 +587,13 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		var alertTrips []Trip
 		var ok bool
 
+		if modification := entity.GetTripModifications(); modification != nil {
+			result.TripModifications = append(result.TripModifications, RealtimeTripModification{
+				EntityID:     entity.GetId(),
+				Modification: modification,
+			})
+			continue
+		}
 		if tripUpdate := entity.TripUpdate; tripUpdate != nil {
 			trip, vehicle, ok = parseTripUpdate(tripUpdate, opts)
 			if trip != nil {
@@ -832,6 +864,12 @@ func parseTripDescriptor(tripDesc *gtfsrt.TripDescriptor, opts *ParseRealtimeOpt
 		DirectionID:          parseDirectionID_GTFSRealtime(tripDesc.DirectionId),
 		ScheduleRelationship: tripDesc.GetScheduleRelationship(),
 	}
+	if modified := tripDesc.GetModifiedTrip(); modified != nil {
+		id.ModifiedTrip = ModifiedTripSelector{
+			ModificationsID: modified.GetModificationsId(),
+			AffectedTripID:  modified.GetAffectedTripId(),
+		}
+	}
 	id.HasStartTime, id.StartTime = parseStartTime(tripDesc.StartTime)
 	id.HasStartDate, id.StartDate = parseStartDate(tripDesc.StartDate, opts.timezoneOrUTC())
 	return id
@@ -1038,5 +1076,7 @@ func alertInformedEntityInformsAtLeastOneEntity(alertInformedEntity AlertInforme
 
 func tripIDUniquelyIdentifiesTrip(tripID *TripID) bool {
 	return tripID != nil &&
-		(tripID.ID != "" || (tripID.RouteID != "" && tripID.DirectionID != DirectionID_Unspecified && tripID.HasStartTime && tripID.HasStartDate))
+		(tripID.ID != "" ||
+			(tripID.ModifiedTrip.ModificationsID != "" && tripID.ModifiedTrip.AffectedTripID != "") ||
+			(tripID.RouteID != "" && tripID.DirectionID != DirectionID_Unspecified && tripID.HasStartTime && tripID.HasStartDate))
 }
