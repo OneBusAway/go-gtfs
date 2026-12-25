@@ -17,6 +17,9 @@ import (
 type Realtime struct {
 	CreatedAt time.Time
 
+	// FeedVersion is the optional version of the associated GTFS Schedule feed.
+	FeedVersion *string
+
 	// Shapes contains added shape payloads in feed order.
 	Shapes []*gtfsrt.Shape
 
@@ -559,7 +562,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	if err := proto.Unmarshal(content, feedMessage); err != nil {
 		return nil, fmt.Errorf("failed to parse input as a GTFS Realtime message: %w", err)
 	}
-	var result Realtime
+	result := Realtime{FeedVersion: feedMessage.GetHeader().FeedVersion}
 	if t := feedMessage.GetHeader().Timestamp; t != nil {
 		createdAt := time.Unix(int64(*t), 0).In(opts.timezoneOrUTC())
 		result.CreatedAt = createdAt

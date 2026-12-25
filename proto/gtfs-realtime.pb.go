@@ -975,7 +975,9 @@ type FeedHeader struct {
 	// This timestamp identifies the moment when the content of this feed has been
 	// created (in server time). In POSIX time (i.e., number of seconds since
 	// January 1st 1970 00:00:00 UTC).
-	Timestamp       *uint64 `protobuf:"varint,3,opt,name=timestamp" json:"timestamp,omitempty"`
+	Timestamp *uint64 `protobuf:"varint,3,opt,name=timestamp" json:"timestamp,omitempty"`
+	// Version of the GTFS Schedule feed on which the realtime data is based.
+	FeedVersion     *string `protobuf:"bytes,4,opt,name=feed_version,json=feedVersion" json:"feed_version,omitempty"`
 	extensionFields protoimpl.ExtensionFields
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -1035,6 +1037,13 @@ func (x *FeedHeader) GetTimestamp() uint64 {
 		return *x.Timestamp
 	}
 	return 0
+}
+
+func (x *FeedHeader) GetFeedVersion() string {
+	if x != nil && x.FeedVersion != nil {
+		return *x.FeedVersion
+	}
+	return ""
 }
 
 // A definition (or update) of an entity in the transit feed.
@@ -3453,12 +3462,13 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\x19proto/gtfs-realtime.proto\x12\x10transit_realtime\"\x89\x01\n" +
 	"\vFeedMessage\x124\n" +
 	"\x06header\x18\x01 \x02(\v2\x1c.transit_realtime.FeedHeaderR\x06header\x124\n" +
-	"\x06entity\x18\x02 \x03(\v2\x1c.transit_realtime.FeedEntityR\x06entity*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\x87\x02\n" +
+	"\x06entity\x18\x02 \x03(\v2\x1c.transit_realtime.FeedEntityR\x06entity*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xaa\x02\n" +
 	"\n" +
 	"FeedHeader\x122\n" +
 	"\x15gtfs_realtime_version\x18\x01 \x02(\tR\x13gtfsRealtimeVersion\x12a\n" +
 	"\x0eincrementality\x18\x02 \x01(\x0e2+.transit_realtime.FeedHeader.Incrementality:\fFULL_DATASETR\x0eincrementality\x12\x1c\n" +
-	"\ttimestamp\x18\x03 \x01(\x04R\ttimestamp\"4\n" +
+	"\ttimestamp\x18\x03 \x01(\x04R\ttimestamp\x12!\n" +
+	"\ffeed_version\x18\x04 \x01(\tR\vfeedVersion\"4\n" +
 	"\x0eIncrementality\x12\x10\n" +
 	"\fFULL_DATASET\x10\x00\x12\x10\n" +
 	"\fDIFFERENTIAL\x10\x01*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xac\x03\n" +
