@@ -4,8 +4,11 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
+	"strings"
 	"text/template"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/OneBusAway/go-gtfs"
 )
@@ -17,6 +20,13 @@ var tripsCsvTmpl string
 var stopTimesCsvTmpl string
 
 var funcMap = template.FuncMap{
+	"CSVField": func(s string) string {
+		first, _ := utf8.DecodeRuneInString(s)
+		if s == "\\." || strings.ContainsAny(s, ",\r\n\"") || unicode.IsSpace(first) {
+			return "\"" + strings.ReplaceAll(s, "\"", "\"\"") + "\""
+		}
+		return s
+	},
 	"NullableString": func(s *string) string {
 		if s == nil {
 			return ""

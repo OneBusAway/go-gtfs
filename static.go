@@ -165,6 +165,16 @@ func (stop *Stop) Root() *Stop {
 	}
 }
 
+// EffectiveWheelchairBoarding returns the stop's explicit value, or its
+// parent station's value when the stop does not specify one.
+func (stop Stop) EffectiveWheelchairBoarding() WheelchairBoarding {
+	if stop.WheelchairBoarding == WheelchairBoarding_NotSpecified &&
+		stop.Parent != nil && stop.Parent.Type == StopType_Station {
+		return stop.Parent.WheelchairBoarding
+	}
+	return stop.WheelchairBoarding
+}
+
 // EffectiveTimezone returns the root station's timezone for a child stop.
 // When the relevant stop has no timezone, use the supplied agency timezone.
 func (stop *Stop) EffectiveTimezone(agencyTimezone string) string {
@@ -207,6 +217,29 @@ type Service struct {
 	RemovedDates []time.Time
 }
 
+// ActiveOn reports whether service runs on the calendar date represented
+// by date. The clock time and timezone offset do not affect the comparison.
+func (service Service) ActiveOn(date time.Time) bool {
+	const layout = "20060102"
+	day := date.Format(layout)
+	for _, removed := range service.RemovedDates {
+		if removed.Format(layout) == day {
+			return false
+		}
+	}
+	for _, added := range service.AddedDates {
+		if added.Format(layout) == day {
+			return true
+		}
+	}
+	if service.StartDate.IsZero() || service.EndDate.IsZero() ||
+		day < service.StartDate.Format(layout) || day > service.EndDate.Format(layout) {
+		return false
+	}
+	week := [...]bool{service.Sunday, service.Monday, service.Tuesday, service.Wednesday, service.Thursday, service.Friday, service.Saturday}
+	return week[date.Weekday()]
+}
+
 type ScheduledTrip struct {
 	Route                *Route
 	Service              *Service
@@ -231,6 +264,24 @@ type ScheduledTrip struct {
 	// scheduled travel time into a rider-facing upper bound. Nil when absent.
 	SafeDurationFactor *float64
 	SafeDurationOffset *float64
+}
+
+// SafeTravelDuration applies this trip's GTFS-Flex duration parameters to
+// the estimated driving time. It reports false when either parameter is
+// absent or the result cannot be represented as a non-negative duration.
+func (trip ScheduledTrip) SafeTravelDuration(driving time.Duration) (time.Duration, bool) {
+	if driving < 0 || trip.SafeDurationFactor == nil || trip.SafeDurationOffset == nil {
+		return 0, false
+	}
+	factor, offset := *trip.SafeDurationFactor, *trip.SafeDurationOffset
+	if factor < 0 || offset < 0 {
+		return 0, false
+	}
+	nanos := float64(driving)*factor + offset*float64(time.Second)
+	if math.IsNaN(nanos) || nanos >= float64(math.MaxInt64) {
+		return 0, false
+	}
+	return time.Duration(nanos), true
 }
 
 type ScheduledStopTime struct {
@@ -411,6 +462,14 @@ type ParseStaticOptions struct {
 	// dominate the memory of a parsed feed, so callers that do not need
 	// arrival and departure times can save most of it.
 	StopTimes StopTimesMode
+
+	// PreserveRawRouteColors keeps route_color and route_text_color values
+	// exactly as they appear in routes.txt. Empty cells and missing columns
+	// remain empty, and whitespace is preserved.
+	//
+	// When false, the parser trims whitespace and applies GTFS defaults:
+	// FFFFFF for route_color and 000000 for route_text_color.
+	PreserveRawRouteColors bool
 }
 
 // StopTimesMode controls how ParseStatic loads stop_times.txt.
@@ -527,7 +586,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 			File: constants.RoutesFile,
 			Action: func(file *csv.File) (w []warnings.StaticWarning) {
 				var networkIDs []string
-				result.Routes, networkIDs = parseRoutes(file, result.Agencies)
+				result.Routes, networkIDs = parseRoutes(file, result.Agencies, opts.PreserveRawRouteColors)
 				routeIdToRoute = routesByID(result.Routes)
 				if !networkFilesPresent {
 					result.Networks = networksFromRoutes(result.Routes, networkIDs)
@@ -995,7 +1054,7 @@ func parseAgencies(csv *csv.File) ([]Agency, []warnings.StaticWarning) {
 
 // parseRoutes reads routes.txt. networkIDs holds each returned route's
 // network_id, or is nil when routes.txt has no network_id column.
-func parseRoutes(csv *csv.File, agencies []Agency) (routes []Route, networkIDs []string) {
+func parseRoutes(csv *csv.File, agencies []Agency, preserveRawRouteColors bool) (routes []Route, networkIDs []string) {
 	idColumn := csv.RequiredColumn("route_id")
 	agencyIDColumn := csv.OptionalColumn("agency_id")
 	colorColumn := csv.OptionalColumn("route_color")
@@ -1033,11 +1092,19 @@ func parseRoutes(csv *csv.File, agencies []Agency) (routes []Route, networkIDs [
 			log.Printf("skipping route %s: no agency ID provided but no unique agency", routeID)
 			continue
 		}
+		routeColor := colorColumn.Read()
+		routeTextColor := textColorColumn.Read()
+
+		if !preserveRawRouteColors {
+			routeColor = cmp.Or(strings.TrimSpace(routeColor), "FFFFFF")
+			routeTextColor = cmp.Or(strings.TrimSpace(routeTextColor), "000000")
+		}
+
 		route := Route{
 			Id:                routeID,
 			Agency:            agency,
-			Color:             cmp.Or(strings.TrimSpace(colorColumn.Read()), "FFFFFF"),
-			TextColor:         cmp.Or(strings.TrimSpace(textColorColumn.Read()), "000000"),
+			Color:             routeColor,
+			TextColor:         routeTextColor,
 			ShortName:         shortNameColumn.Read(),
 			LongName:          longNameColumn.Read(),
 			Description:       descriptionColumn.Read(),
@@ -1158,9 +1225,7 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 	if inheritWheelchairBoarding {
 		for i := range stops {
 			stop := &stops[i]
-			if stop.Parent != nil && stop.Parent.Type == StopType_Station && stop.WheelchairBoarding == WheelchairBoarding_NotSpecified {
-				stop.WheelchairBoarding = stop.Parent.WheelchairBoarding
-			}
+			stop.WheelchairBoarding = stop.EffectiveWheelchairBoarding()
 		}
 	}
 
@@ -1599,7 +1664,28 @@ func parseCalendarDates(
 }
 
 func parseTime(s string, timezone *time.Location) (time.Time, error) {
-	return time.ParseInLocation("20060102", strings.TrimSpace(s), timezone)
+	return parseServiceDate(strings.TrimSpace(s), timezone)
+}
+
+// parseServiceDate resolves the published civil date in the feed timezone.
+func parseServiceDate(s string, loc *time.Location) (time.Time, error) {
+	const layout = "20060102"
+	civil, err := time.Parse(layout, s)
+	if err != nil {
+		return time.Time{}, err
+	}
+	y, m, d := civil.Date()
+	midnight := time.Date(y, m, d, 0, 0, 0, 0, loc)
+	if midnight.Format(layout) == s {
+		return midnight, nil
+	}
+	// DST can skip local midnight. Use the first instant of the date at
+	// that transition so a time-of-day comparison still has a useful base.
+	_, transition := midnight.ZoneBounds()
+	if !transition.IsZero() && transition.Format(layout) == s {
+		return transition, nil
+	}
+	return time.Time{}, fmt.Errorf("service date %q does not exist in %s", s, loc)
 }
 
 func parseScheduledTrips(csv *csv.File, routeIdToRoute map[string]*Route, services []Service, shapeIDToShape map[string]*Shape) []ScheduledTrip {
@@ -2554,6 +2640,11 @@ func parseFrequencies(
 		endTimeDuration, endTimeDurationOk := parseGtfsTimeToDuration(endTime)
 		if !endTimeDurationOk {
 			log.Print("Skipping frequency because of invalid end_time")
+			continue
+		}
+
+		if startTimeDuration >= endTimeDuration {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.FrequencyInvalidWindow{TripID: tripID, StartTime: startTime, EndTime: endTime}))
 			continue
 		}
 

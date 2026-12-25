@@ -46,6 +46,8 @@ func (h *hasher) trip(t *Trip) {
 	h.number(t.ID.StartTime)
 	h.number(int64(len(t.StopTimeUpdates)))
 	h.number(t.ID.ScheduleRelationship)
+	hashNumberPtr(h, t.Delay)
+	h.timePtr(t.Timestamp)
 	for i := range t.StopTimeUpdates {
 		stu := &t.StopTimeUpdates[i]
 		hashNumberPtr(h, stu.StopSequence)
@@ -53,6 +55,7 @@ func (h *hasher) trip(t *Trip) {
 		h.stringPtr(stu.NyctTrack)
 		h.stringPtr(stu.AssignedStopID)
 		h.number(stu.ScheduleRelationship)
+		hashNumberPtr(h, stu.DepartureOccupancyStatus)
 		for _, event := range []*StopTimeEvent{stu.Arrival, stu.Departure} {
 			h.number(event == nil)
 			if event == nil {
@@ -85,6 +88,7 @@ func (h *hasher) vehicle(v *Vehicle) {
 		h.string(v.ID.Label)
 		h.string(v.ID.LicensePlate)
 	}
+	hashNumberPtr(h, v.WheelchairAccessible)
 	h.number(v.Trip == nil)
 	if v.Trip != nil {
 		h.trip(v.Trip)
