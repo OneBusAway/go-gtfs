@@ -544,6 +544,15 @@ func (w TransferMissingStop) Error() string {
 	return fmt.Sprintf("transfer is missing %s", w.Column)
 }
 
+// TransferInvalidMinimumTime reports a transfer with an unusable minimum duration.
+type TransferInvalidMinimumTime struct {
+	Value string
+}
+
+func (w TransferInvalidMinimumTime) Error() string {
+	return fmt.Sprintf("min_transfer_time must be a non-negative integer, got %q", w.Value)
+}
+
 // TransferInvalidType is raised when a transfers.txt row has a transfer_type
 // that GTFS does not define. Only empty and 0 through 5 are valid. The row is
 // skipped, because reading the value as some other type could change what
