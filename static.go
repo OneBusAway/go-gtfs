@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"iter"
 	"log"
 	"math"
 	"slices"
@@ -407,6 +408,21 @@ type Frequency struct {
 	EndTime    time.Duration
 	Headway    time.Duration
 	ExactTimes ExactTimes
+}
+
+// ExactDepartures yields scheduled departure offsets from StartTime through
+// the last one before EndTime. Headway-based or invalid windows yield none.
+func (f Frequency) ExactDepartures() iter.Seq[time.Duration] {
+	return func(yield func(time.Duration) bool) {
+		if f.ExactTimes != ScheduleBased || f.Headway <= 0 || f.StartTime < 0 || f.StartTime >= f.EndTime {
+			return
+		}
+		for departure := f.StartTime; ; departure += f.Headway {
+			if !yield(departure) || f.Headway >= f.EndTime-departure {
+				return
+			}
+		}
+	}
 }
 
 // BookingRule corresponds to a single row in the booking_rules.txt file.
