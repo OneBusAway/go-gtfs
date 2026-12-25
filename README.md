@@ -53,6 +53,42 @@ staticData, _ := gtfs.ParseStatic(b, gtfs.ParseStaticOptions{
 })
 ```
 
+
+### Route Colors
+
+By default, the static parser applies the GTFS-defined defaults for
+`route_color` and `route_text_color`:
+
+- `route_color` defaults to `FFFFFF`.
+- `route_text_color` defaults to `000000`.
+
+These defaults are applied when the corresponding columns are missing
+or their values are empty or contain only whitespace. Non-empty values
+are trimmed before being returned.
+
+Applications that need to preserve the original route color values
+from `routes.txt` can enable `PreserveRawRouteColors`:
+
+```go
+staticData, err := gtfs.ParseStatic(b, gtfs.ParseStaticOptions{
+    PreserveRawRouteColors: true,
+})
+if err != nil {
+    log.Fatal(err)
+}
+```
+
+When enabled:
+
+- Empty cells remain empty strings.
+- Missing color columns produce empty strings.
+- Whitespace-only values are preserved.
+- Non-empty values are returned without trimming.
+
+This option is useful for applications that need to maintain
+compatibility with existing route color handling or preserve
+the original values supplied by a GTFS feed.
+
 Parse the GTFS realtime feed for the San Francisco Bay Area BART:
 
 ```go
