@@ -130,6 +130,9 @@ func parseTimeframeTimes(rawStart, rawEnd string) (start, end time.Duration, rea
 	if !ok {
 		return 0, 0, fmt.Sprintf("invalid end_time %q", rawEnd)
 	}
+	if start >= end {
+		return 0, 0, "start_time must be before end_time"
+	}
 	return start, end, ""
 }
 
