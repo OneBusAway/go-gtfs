@@ -17,6 +17,9 @@ import (
 type Realtime struct {
 	CreatedAt time.Time
 
+	// Shapes contains added shape payloads in feed order.
+	Shapes []*gtfsrt.Shape
+
 	Trips []Trip
 
 	Vehicles []Vehicle
@@ -545,6 +548,8 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			opts.Extension.UpdateVehicle(vehiclePosition)
 		} else if alert := entity.Alert; alert != nil {
 			shouldSkip[i] = opts.Extension.UpdateAlert(entity.Id, alert)
+		} else if payload := entity.GetShape(); payload != nil {
+			result.Shapes = append(result.Shapes, payload)
 		}
 	}
 
