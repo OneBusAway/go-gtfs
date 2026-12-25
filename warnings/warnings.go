@@ -65,6 +65,15 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+type StopParentCycle struct {
+	StopID   string
+	ParentID string
+}
+
+func (w StopParentCycle) Error() string {
+	return fmt.Sprintf("stop %q has a cyclic parent_station link to %q; link ignored", w.StopID, w.ParentID)
+}
+
 type MissingColumns struct {
 	Columns []string
 }
