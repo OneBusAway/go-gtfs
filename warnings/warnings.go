@@ -65,6 +65,15 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+type LicenseInvalid struct {
+	TableName string
+	Reason    string
+}
+
+func (w LicenseInvalid) Error() string {
+	return fmt.Sprintf("license for table %q ignored: %s", w.TableName, w.Reason)
+}
+
 type MissingColumns struct {
 	Columns []string
 }
