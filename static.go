@@ -751,6 +751,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 				for _, service := range serviceIdToService {
 					result.Services = append(result.Services, service)
 				}
+				slices.SortFunc(result.Services, func(a, b Service) int { return cmp.Compare(a.Id, b.Id) })
 			},
 			Optional: true,
 		},
