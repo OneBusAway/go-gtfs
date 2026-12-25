@@ -85,6 +85,7 @@ func (h *hasher) vehicle(v *Vehicle) {
 		h.string(v.ID.Label)
 		h.string(v.ID.LicensePlate)
 	}
+	hashNumberPtr(h, v.WheelchairAccessible)
 	h.number(v.Trip == nil)
 	if v.Trip != nil {
 		h.trip(v.Trip)

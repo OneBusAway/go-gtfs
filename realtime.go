@@ -167,13 +167,15 @@ type Position struct {
 type CurrentStatus = gtfsrt.VehiclePosition_VehicleStopStatus
 type CongestionLevel = gtfsrt.VehiclePosition_CongestionLevel
 type OccupancyStatus = gtfsrt.VehiclePosition_OccupancyStatus
+type WheelchairAccessible = gtfsrt.VehicleDescriptor_WheelchairAccessible
 
 type Vehicle struct {
-	// WheelchairAccessible is the optional realtime accessibility override.
-	// A position report's explicit value takes precedence over a trip update.
-	WheelchairAccessible *gtfsrt.VehicleDescriptor_WheelchairAccessible
-
 	ID *VehicleID
+
+	// WheelchairAccessible is the optional realtime accessibility override.
+	// A position's value takes precedence over a trip update, except that
+	// NO_VALUE yields to a supplied trip update value.
+	WheelchairAccessible *WheelchairAccessible
 
 	Trip *Trip
 
@@ -817,15 +819,24 @@ func mergeTrip(t *Trip, new Trip) {
 func mergeVehicle(v *Vehicle, new Vehicle) {
 	v.ID = new.ID
 	if !new.IsEntityInMessage {
-		if new.WheelchairAccessible != nil && (!v.IsEntityInMessage || v.WheelchairAccessible == nil) {
-			v.WheelchairAccessible = new.WheelchairAccessible
+		if v.IsEntityInMessage {
+			v.WheelchairAccessible = preferWheelchairAccessibility(v.WheelchairAccessible, new.WheelchairAccessible)
+		} else {
+			v.WheelchairAccessible = preferWheelchairAccessibility(new.WheelchairAccessible, v.WheelchairAccessible)
 		}
 		return
 	}
-	if new.WheelchairAccessible == nil {
-		new.WheelchairAccessible = v.WheelchairAccessible
-	}
+	new.WheelchairAccessible = preferWheelchairAccessibility(new.WheelchairAccessible, v.WheelchairAccessible)
 	*v = new
+}
+
+// Prefer a supplied value that carries information, while preserving the wire
+// distinction between absent and explicit NO_VALUE when there is no override.
+func preferWheelchairAccessibility(preferred, fallback *WheelchairAccessible) *WheelchairAccessible {
+	if preferred == nil || (*preferred == gtfsrt.VehicleDescriptor_NO_VALUE && fallback != nil) {
+		return fallback
+	}
+	return preferred
 }
 
 var startTimeRegex *regexp.Regexp = regexp.MustCompile(`^([0-9]{2}):([0-9]{2}):([0-9]{2})$`)
