@@ -1918,6 +1918,12 @@ func TestRealtimeCombinedEntity(t *testing.T) {
 	if len(realtime.Shapes) != 1 || len(realtime.Stops) != 1 {
 		t.Errorf("got %d shapes and %d stops, want 1 and 1", len(realtime.Shapes), len(realtime.Stops))
 	}
+	if len(realtime.ShapeEntities) != 1 || realtime.ShapeEntities[0].EntityID != "combined" {
+		t.Errorf("shape entities = %+v, want 1 with entity ID %q", realtime.ShapeEntities, "combined")
+	}
+	if len(realtime.StopEntities) != 1 || realtime.StopEntities[0].EntityID != "combined" {
+		t.Errorf("stop entities = %+v, want 1 with entity ID %q", realtime.StopEntities, "combined")
+	}
 	gotTrip := realtime.Trips[0]
 	if gotTrip.ID.ID != tripID1 || gotTrip.Delay == nil || gotTrip.EntityIndex != 1 {
 		t.Errorf("trip = %q with delay %v and entity index %d, want %q with a delay and index 1",
@@ -1929,5 +1935,33 @@ func TestRealtimeCombinedEntity(t *testing.T) {
 	}
 	if got := vehicle.GetTrip().ID.ID; got != tripID1 {
 		t.Errorf("vehicle trip = %q, want %q", got, tripID1)
+	}
+}
+
+func TestParseRealtime_AlertRouteTypeTaxiService(t *testing.T) {
+	wire, err := proto.Marshal(&gtfsrt.FeedMessage{
+		Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: proto.String("2.0")},
+		Entity: []*gtfsrt.FeedEntity{{
+			Id: ptr("taxi-alert"),
+			Alert: &gtfsrt.Alert{
+				InformedEntity: []*gtfsrt.EntitySelector{{
+					RouteType: proto.Int32(int32(gtfs.RouteType_TaxiService)),
+				}},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	feed, err := gtfs.ParseRealtime(wire, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(feed.Alerts) != 1 || len(feed.Alerts[0].InformedEntities) != 1 {
+		t.Fatalf("got alerts = %+v, want 1 alert with 1 informed entity", feed.Alerts)
+	}
+	if got := feed.Alerts[0].InformedEntities[0].RouteType; got != gtfs.RouteType_TaxiService {
+		t.Errorf("AlertInformedEntity.RouteType = %v (%s), want RouteType_TaxiService", got, got)
 	}
 }

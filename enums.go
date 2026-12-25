@@ -605,6 +605,8 @@ func parseRouteType_GTFSStatic(s string) RouteType {
 	case "1402":
 		return RouteType_AllFunicularService
 
+	case "1500":
+		return RouteType_TaxiService
 	case "1501":
 		return RouteType_CommunalTaxi
 	case "1502":
@@ -873,6 +875,8 @@ func (t RouteType) String() string {
 		return "ALL_TELECABIN_SERVICES"
 	case RouteType_FunicularService:
 		return "FUNICULAR_SERVICE"
+	case RouteType_Funicular_1:
+		return "FUNICULAR_1"
 	case RouteType_AllFunicularService:
 		return "ALL_FUNICULAR_SERVICE"
 	case RouteType_TaxiService:

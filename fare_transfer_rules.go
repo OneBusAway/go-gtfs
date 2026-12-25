@@ -209,6 +209,8 @@ func parseFareTransferRules(csv *csv.File, legRules []FareLegRule, products []Fa
 			reason = fmt.Sprintf("unknown fare_product_id %q", r.FareProductId)
 		case rawCount != "" && r.FromLegGroupId != r.ToLegGroupId:
 			reason = "transfer_count is set but from_leg_group_id differs from to_leg_group_id"
+		case rawCount != "" && !sameGroup:
+			reason = "transfer_count requires nonempty leg groups"
 		case rawCount == "" && sameGroup:
 			reason = "transfer_count is required when from_leg_group_id equals to_leg_group_id"
 		case rawCount != "" && (r.TransferCount == nil || *r.TransferCount == 0 || *r.TransferCount < -1):

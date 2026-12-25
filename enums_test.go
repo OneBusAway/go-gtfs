@@ -1,6 +1,9 @@
 package gtfs
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 func TestParseExactTimes(t *testing.T) {
 	tests := []struct {
@@ -31,5 +34,43 @@ func TestParseExactTimes(t *testing.T) {
 				t.Errorf("got valid=%v, want %v", valid, tc.valid)
 			}
 		})
+	}
+}
+
+func TestParseRouteType_ExtendedTaxiAndFunicular(t *testing.T) {
+	if got := parseRouteType_GTFSStatic("1500"); got != RouteType_TaxiService {
+		t.Errorf("parseRouteType_GTFSStatic(\"1500\") = %v (%s), want RouteType_TaxiService", got, got)
+	}
+	if got := parseRouteType_GTFSStatic(" 1500 "); got != RouteType_TaxiService {
+		t.Errorf("parseRouteType_GTFSStatic(\" 1500 \") = %v (%s), want RouteType_TaxiService", got, got)
+	}
+
+	raw := int32(1500)
+	if got := parseRouteType_GTFSRealtime(&raw); got != RouteType_TaxiService {
+		t.Errorf("parseRouteType_GTFSRealtime(1500) = %v (%s), want RouteType_TaxiService", got, got)
+	}
+
+	static := parseFaresV2Feed(t, map[string][]string{
+		"routes.txt": {"route_id,route_type", "route_id,3", "taxi_route,1500"},
+	})
+	if len(static.Routes) != 2 || static.Routes[1].Type != RouteType_TaxiService {
+		t.Errorf("static routes = %+v, want taxi_route with Type=RouteType_TaxiService", static.Routes)
+	}
+
+	if got := RouteType_Funicular_1.String(); got != "FUNICULAR_1" {
+		t.Errorf("RouteType_Funicular_1.String() = %q, want \"FUNICULAR_1\"", got)
+	}
+
+	for code := RouteType_Tram; code <= RouteType_HorseDrawnCarriage; code++ {
+		name := code.String()
+		if name == "UNKNOWN" {
+			continue
+		}
+		if got := parseRouteType_GTFSStatic(strconv.Itoa(int(code))); got != code {
+			t.Errorf("round-trip parseRouteType_GTFSStatic(%d) = %v, want %v", code, got, code)
+		}
+	}
+	if got := parseRouteType_GTFSStatic(strconv.Itoa(int(RouteType_Funicular_1))); got != RouteType_Funicular_1 {
+		t.Errorf("round-trip RouteType_Funicular_1 = %v", got)
 	}
 }
