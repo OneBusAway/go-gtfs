@@ -224,6 +224,24 @@ type ScheduledTrip struct {
 	SafeDurationOffset *float64
 }
 
+// SafeTravelDuration applies this trip's GTFS-Flex duration parameters to
+// the estimated driving time. It reports false when either parameter is
+// absent or the result cannot be represented as a non-negative duration.
+func (trip ScheduledTrip) SafeTravelDuration(driving time.Duration) (time.Duration, bool) {
+	if driving < 0 || trip.SafeDurationFactor == nil || trip.SafeDurationOffset == nil {
+		return 0, false
+	}
+	factor, offset := *trip.SafeDurationFactor, *trip.SafeDurationOffset
+	if factor < 0 || offset < 0 {
+		return 0, false
+	}
+	nanos := float64(driving)*factor + offset*float64(time.Second)
+	if math.IsNaN(nanos) || nanos >= float64(math.MaxInt64) {
+		return 0, false
+	}
+	return time.Duration(nanos), true
+}
+
 type ScheduledStopTime struct {
 	Trip                  *ScheduledTrip
 	Stop                  *Stop // nil on GTFS-Flex rows that reference a Location or LocationGroup
