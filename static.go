@@ -165,6 +165,15 @@ func (stop *Stop) Root() *Stop {
 	}
 }
 
+// EffectiveTimezone returns the root station's timezone for a child stop.
+// When the relevant stop has no timezone, use the supplied agency timezone.
+func (stop *Stop) EffectiveTimezone(agencyTimezone string) string {
+	if timezone := stop.Root().Timezone; timezone != "" {
+		return timezone
+	}
+	return agencyTimezone
+}
+
 type Transfer struct {
 	// From and To are nil when a linked-trip transfer (TransferType_InSeat
 	// or TransferType_InSeatNotAllowed) omits from_stop_id or to_stop_id.
