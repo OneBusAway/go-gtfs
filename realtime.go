@@ -871,7 +871,6 @@ func mergeVehicle(v *Vehicle, new Vehicle) {
 }
 
 var startTimeRegex *regexp.Regexp = regexp.MustCompile(`^([0-9]{2}):([0-9]{2}):([0-9]{2})$`)
-var startDateRegex *regexp.Regexp = regexp.MustCompile(`^([0-9]{4})([0-9]{2})([0-9]{2})$`)
 
 func parseOptionalTripDescriptor(tripDesc *gtfsrt.TripDescriptor, opts *ParseRealtimeOptions) *TripID {
 	if tripDesc == nil {
@@ -917,18 +916,8 @@ func parseStartDate(startDate *string, timezone *time.Location) (bool, time.Time
 	if startDate == nil {
 		return false, time.Time{}
 	}
-	startDateMatch := startDateRegex.FindStringSubmatch(*startDate)
-	if startDateMatch == nil {
-		return false, time.Time{}
-	}
-	y, _ := strconv.Atoi(startDateMatch[1])
-	m, _ := strconv.Atoi(startDateMatch[2])
-	d, _ := strconv.Atoi(startDateMatch[3])
-	date := time.Date(y, time.Month(m), d, 0, 0, 0, 0, timezone)
-	if date.Year() != y || int(date.Month()) != m || date.Day() != d {
-		return false, time.Time{}
-	}
-	return true, date
+	date, err := parseServiceDate(*startDate, timezone)
+	return err == nil, date
 }
 
 func parseVehicleDescriptor(vehicleDesc *gtfsrt.VehicleDescriptor) *VehicleID {
