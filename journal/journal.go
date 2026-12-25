@@ -148,11 +148,13 @@ func journalTripIdentity(update *gtfs.Trip, feedTime time.Time) (uid, id string,
 
 	start = update.ID.StartDate.Add(update.ID.StartTime)
 	id = update.ID.ID
-	suffix := id
-	if len(id) >= 6 {
-		suffix = id[6:]
+	// NYCT trip IDs prefix an underscore-delimited name with the six-digit
+	// scheduled start. Keep that journal format and use the entire ID for
+	// other feeds.
+	if len(id) > 6 && id[6] == '_' && strings.Trim(id[:6], "0123456789") == "" {
+		return fmt.Sprintf("%d%s", start.Unix(), id[6:]), id, start
 	}
-	return fmt.Sprintf("%d%s", start.Unix(), suffix), id, start
+	return fmt.Sprintf("%d:%s", start.Unix(), id), id, start
 }
 
 func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
@@ -215,7 +217,6 @@ func (trip *Trip) update(tripUpdate *gtfs.Trip, feedCreatedAt time.Time) {
 	}
 
 	stopTimeUpdates := tripUpdate.StopTimeUpdates
-	p := createPartition(trip.StopTimes, stopTimeUpdates)
 
 	vehicle := tripUpdate.GetVehicle()
 
@@ -228,6 +229,11 @@ func (trip *Trip) update(tripUpdate *gtfs.Trip, feedCreatedAt time.Time) {
 	trip.LastObserved = feedCreatedAt
 	trip.MarkedPast = nil
 	trip.NumUpdates += 1
+
+	if len(stopTimeUpdates) == 0 && !tripUpdate.IsEntityInMessage && vehicle.IsEntityInMessage {
+		return
+	}
+	p := createPartition(trip.StopTimes, stopTimeUpdates)
 
 	// Mark old stop times as past
 	for i := range p.past {

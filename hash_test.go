@@ -20,6 +20,23 @@ func BenchmarkHashTrip(b *testing.B) {
 }
 
 func TestHashTrip(t *testing.T) {
+	t.Run("departure occupancy", func(t *testing.T) {
+		digest := func(occupancy *OccupancyStatus) uint64 {
+			trip := mkTrip(0)
+			trip.StopTimeUpdates[0].DepartureOccupancyStatus = occupancy
+			h := fnv.New64a()
+			trip.Hash(h)
+			return h.Sum64()
+		}
+		empty := digest(gtfsrt.VehiclePosition_EMPTY.Enum())
+		if empty == digest(gtfsrt.VehiclePosition_FULL.Enum()) {
+			t.Error("hash did not change when departure occupancy changed from EMPTY to FULL")
+		}
+		if empty == digest(nil) {
+			t.Error("hash did not distinguish EMPTY from absent departure occupancy")
+		}
+	})
+
 	for _, tc := range []struct {
 		field  string
 		getter func(t *Trip) any
@@ -184,6 +201,22 @@ func TestHashTrip(t *testing.T) {
 }
 
 func TestHashVehicle(t *testing.T) {
+	t.Run("wheelchair accessibility", func(t *testing.T) {
+		digest := func(accessibility *gtfsrt.VehicleDescriptor_WheelchairAccessible) uint64 {
+			vehicle := mkVehicle()
+			vehicle.WheelchairAccessible = accessibility
+			h := fnv.New64a()
+			vehicle.Hash(h)
+			return h.Sum64()
+		}
+		if digest(gtfsrt.VehicleDescriptor_WHEELCHAIR_ACCESSIBLE.Enum()) == digest(gtfsrt.VehicleDescriptor_WHEELCHAIR_INACCESSIBLE.Enum()) {
+			t.Error("hash did not reflect a change in wheelchair accessibility")
+		}
+		if digest(gtfsrt.VehicleDescriptor_NO_VALUE.Enum()) == digest(nil) {
+			t.Error("hash did not distinguish NO_VALUE from absent accessibility")
+		}
+	})
+
 	for _, tc := range []struct {
 		field  string
 		getter func(v *Vehicle) any

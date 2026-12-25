@@ -1,6 +1,7 @@
 package gtfs
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"sort"
@@ -16,6 +17,15 @@ import (
 type Realtime struct {
 	CreatedAt time.Time
 
+	// FeedVersion is the optional version of the associated GTFS Schedule feed.
+	FeedVersion *string
+
+	// Shapes contains added shape payloads in feed order.
+	Shapes []*gtfsrt.Shape
+
+	// ShapeEntities includes feed metadata alongside the same payloads as Shapes.
+	ShapeEntities []RealtimeShapeEntity
+
 	Trips []Trip
 
 	Vehicles []Vehicle
@@ -24,6 +34,26 @@ type Realtime struct {
 	TripModifications []RealtimeTripModification
 
 	Alerts []Alert
+
+	// Stops contains dynamically added stop payloads in feed order.
+	Stops []*gtfsrt.Stop
+
+	// StopEntities includes feed metadata alongside the same payloads as Stops.
+	StopEntities []RealtimeStopEntity
+}
+
+// RealtimeShapeEntity preserves metadata for a dynamic shape payload.
+type RealtimeShapeEntity struct {
+	EntityID  string
+	IsDeleted bool
+	Shape     *gtfsrt.Shape
+}
+
+// RealtimeStopEntity preserves metadata for a dynamic stop payload.
+type RealtimeStopEntity struct {
+	EntityID  string
+	IsDeleted bool
+	Stop      *gtfsrt.Stop
 }
 
 // RealtimeTripModification is a detour payload and its feed entity ID.
@@ -133,6 +163,10 @@ type StopTimeUpdate struct {
 	NyctTrack            *string
 	AssignedStopID       *string
 	ScheduleRelationship StopTimeUpdateScheduleRelationship
+
+	// DepartureOccupancyStatus is the predicted occupancy just after leaving
+	// this stop, including when the feed supplies it without a time prediction.
+	DepartureOccupancyStatus *OccupancyStatus
 }
 
 func (stopTimeUpdate *StopTimeUpdate) GetArrival() StopTimeEvent {
@@ -159,6 +193,14 @@ type VehicleID struct {
 	ID           string
 	Label        string
 	LicensePlate string
+}
+
+// vehicleIdentity uses the stable GTFS vehicle ID when the entity has one.
+func vehicleIdentity(id VehicleID) VehicleID {
+	if id.ID != "" {
+		return VehicleID{ID: id.ID}
+	}
+	return id
 }
 
 // Less orders vehicle ids by ID, then Label, then LicensePlate.
@@ -192,9 +234,15 @@ type Position struct {
 type CurrentStatus = gtfsrt.VehiclePosition_VehicleStopStatus
 type CongestionLevel = gtfsrt.VehiclePosition_CongestionLevel
 type OccupancyStatus = gtfsrt.VehiclePosition_OccupancyStatus
+type WheelchairAccessible = gtfsrt.VehicleDescriptor_WheelchairAccessible
 
 type Vehicle struct {
 	ID *VehicleID
+
+	// WheelchairAccessible is the optional realtime accessibility override.
+	// A position's value takes precedence over a trip update, except that
+	// NO_VALUE yields to a supplied trip update value.
+	WheelchairAccessible *WheelchairAccessible
 
 	Trip *Trip
 
@@ -234,14 +282,26 @@ func (vehicle *Vehicle) GetTrip() Trip {
 }
 
 type Alert struct {
-	ID               string
-	Cause            AlertCause
-	Effect           AlertEffect
+	ID     string
+	Cause  AlertCause
+	Effect AlertEffect
+
+	// SeverityLevel is nil when the feed omits severity.
+	SeverityLevel *gtfsrt.Alert_SeverityLevel
+	// CauseDetail and EffectDetail give localized explanations of the codes.
+	CauseDetail  []AlertText
+	EffectDetail []AlertText
+
 	ActivePeriods    []AlertActivePeriod
 	InformedEntities []AlertInformedEntity
 	Header           []AlertText
 	Description      []AlertText
 	URL              []AlertText
+
+	// Images and ImageAlternativeText keep localized alert media in feed order.
+	Images               []AlertImage
+	ImageAlternativeText []AlertText
+
 	// IsDeleted is set when the feed entity carrying this alert has
 	// is_deleted = true, so consumers can drop an alert they kept from an
 	// earlier feed. A deleted entity without an alert payload is skipped
@@ -253,6 +313,10 @@ type Alert struct {
 	// UNKNOWN_EFFECT in Effect (the proto default), so this is the only way
 	// to tell the two apart.
 	HasEffect bool
+
+	// TTSHeader and TTSDescription contain the spoken variants, in feed order.
+	TTSHeader      []AlertText
+	TTSDescription []AlertText
 }
 
 type AlertCause = gtfsrt.Alert_Cause
@@ -301,6 +365,13 @@ type AlertInformedEntity struct {
 	DirectionID DirectionID
 	TripID      *TripID
 	StopID      *string
+}
+
+// AlertImage is one localized image supplied by an alert.
+type AlertImage struct {
+	URL       string
+	MediaType string
+	Language  string
 }
 
 type AlertText struct {
@@ -546,7 +617,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	if err := proto.Unmarshal(content, feedMessage); err != nil {
 		return nil, fmt.Errorf("failed to parse input as a GTFS Realtime message: %w", err)
 	}
-	var result Realtime
+	result := Realtime{FeedVersion: feedMessage.GetHeader().FeedVersion}
 	if t := feedMessage.GetHeader().Timestamp; t != nil {
 		createdAt := time.Unix(int64(*t), 0).In(opts.timezoneOrUTC())
 		result.CreatedAt = createdAt
@@ -561,6 +632,9 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			opts.Extension.UpdateVehicle(vehiclePosition)
 		} else if alert := entity.Alert; alert != nil {
 			shouldSkip[i] = opts.Extension.UpdateAlert(entity.Id, alert)
+		} else if payload := entity.GetShape(); payload != nil {
+			result.Shapes = append(result.Shapes, payload)
+			result.ShapeEntities = append(result.ShapeEntities, RealtimeShapeEntity{EntityID: entity.GetId(), IsDeleted: entity.GetIsDeleted(), Shape: payload})
 		}
 	}
 
@@ -606,6 +680,10 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			alert, alertTrips = parseAlert(entity.GetId(), entityAlert, routes, opts)
 			alert.IsDeleted = entity.GetIsDeleted()
 			ok = true
+		} else if payload := entity.GetStop(); payload != nil {
+			result.Stops = append(result.Stops, payload)
+			result.StopEntities = append(result.StopEntities, RealtimeStopEntity{EntityID: entity.GetId(), IsDeleted: entity.GetIsDeleted(), Stop: payload})
+			continue
 		} else {
 			continue
 		}
@@ -648,12 +726,14 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			}
 			mergeTrip(tripsById[key], *trip)
 		}
+		var vehicleKey VehicleID
 		if vehicle != nil {
 			if vehicle.ID != nil {
-				if _, ok := vehiclesByID[*vehicle.ID]; !ok {
-					vehiclesByID[*vehicle.ID] = &Vehicle{}
+				vehicleKey = vehicleIdentity(*vehicle.ID)
+				if _, ok := vehiclesByID[vehicleKey]; !ok {
+					vehiclesByID[vehicleKey] = &Vehicle{}
 				}
-				mergeVehicle(vehiclesByID[*vehicle.ID], *vehicle)
+				mergeVehicle(vehiclesByID[vehicleKey], *vehicle)
 			} else {
 				vehiclesWithNoID = append(vehiclesWithNoID, vehicle)
 			}
@@ -661,14 +741,14 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		if trip != nil && vehicle != nil {
 			if vehicle.ID != nil {
 				if vehicle.IsEntityInMessage || !tripHasPosition[key] {
-					tripIDToVehicleID[key] = *vehicle.ID
+					tripIDToVehicleID[key] = vehicleKey
 				}
-				if vehicle.IsEntityInMessage || !vehicleHasPositionTrip[*vehicle.ID] {
-					vehicleIDToTripID[*vehicle.ID] = key
+				if vehicle.IsEntityInMessage || !vehicleHasPositionTrip[vehicleKey] {
+					vehicleIDToTripID[vehicleKey] = key
 				}
 				if vehicle.IsEntityInMessage {
 					tripHasPosition[key] = true
-					vehicleHasPositionTrip[*vehicle.ID] = true
+					vehicleHasPositionTrip[vehicleKey] = true
 				}
 			} else {
 				// A trip update's vehicle descriptor with no fields set must not
@@ -773,14 +853,17 @@ func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) 
 			NyctTrack:            opts.Extension.GetTrack(stopTimeUpdate),
 			AssignedStopID:       assignedStopID,
 			ScheduleRelationship: stopTimeUpdate.GetScheduleRelationship(),
+
+			DepartureOccupancyStatus: stopTimeUpdate.DepartureOccupancyStatus,
 		})
 	}
 	if tripUpdate.Vehicle == nil {
 		return trip, nil, true
 	}
 	vehicle := &Vehicle{
-		ID:                parseVehicleDescriptor(tripUpdate.Vehicle),
-		IsEntityInMessage: false,
+		ID:                   parseVehicleDescriptor(tripUpdate.Vehicle),
+		WheelchairAccessible: tripUpdate.Vehicle.WheelchairAccessible,
+		IsEntityInMessage:    false,
 	}
 	return trip, vehicle, true
 }
@@ -802,6 +885,9 @@ func parseVehicle(vehiclePosition *gtfsrt.VehiclePosition, opts *ParseRealtimeOp
 		OccupancyPercentage:  vehiclePosition.OccupancyPercentage,
 		MultiCarriageDetails: vehiclePosition.GetMultiCarriageDetails(),
 		IsEntityInMessage:    true,
+	}
+	if descriptor := vehiclePosition.GetVehicle(); descriptor != nil {
+		vehicle.WheelchairAccessible = descriptor.WheelchairAccessible
 	}
 	if vehiclePosition.Trip == nil {
 		return nil, vehicle
@@ -839,15 +925,40 @@ func mergeTrip(t *Trip, new Trip) {
 }
 
 func mergeVehicle(v *Vehicle, new Vehicle) {
+	if v.ID != nil && new.ID != nil {
+		id := *new.ID
+		if v.IsEntityInMessage && !new.IsEntityInMessage {
+			id.Label = cmp.Or(v.ID.Label, id.Label)
+			id.LicensePlate = cmp.Or(v.ID.LicensePlate, id.LicensePlate)
+		} else {
+			id.Label = cmp.Or(id.Label, v.ID.Label)
+			id.LicensePlate = cmp.Or(id.LicensePlate, v.ID.LicensePlate)
+		}
+		new.ID = &id
+	}
 	v.ID = new.ID
 	if !new.IsEntityInMessage {
+		if v.IsEntityInMessage {
+			v.WheelchairAccessible = preferWheelchairAccessibility(v.WheelchairAccessible, new.WheelchairAccessible)
+		} else {
+			v.WheelchairAccessible = preferWheelchairAccessibility(new.WheelchairAccessible, v.WheelchairAccessible)
+		}
 		return
 	}
+	new.WheelchairAccessible = preferWheelchairAccessibility(new.WheelchairAccessible, v.WheelchairAccessible)
 	*v = new
 }
 
+// Prefer a supplied value that carries information, while preserving the wire
+// distinction between absent and explicit NO_VALUE when there is no override.
+func preferWheelchairAccessibility(preferred, fallback *WheelchairAccessible) *WheelchairAccessible {
+	if preferred == nil || (*preferred == gtfsrt.VehicleDescriptor_NO_VALUE && fallback != nil) {
+		return fallback
+	}
+	return preferred
+}
+
 var startTimeRegex *regexp.Regexp = regexp.MustCompile(`^([0-9]{2}):([0-9]{2}):([0-9]{2})$`)
-var startDateRegex *regexp.Regexp = regexp.MustCompile(`^([0-9]{4})([0-9]{2})([0-9]{2})$`)
 
 func parseOptionalTripDescriptor(tripDesc *gtfsrt.TripDescriptor, opts *ParseRealtimeOptions) *TripID {
 	if tripDesc == nil {
@@ -899,18 +1010,8 @@ func parseStartDate(startDate *string, timezone *time.Location) (bool, time.Time
 	if startDate == nil {
 		return false, time.Time{}
 	}
-	startDateMatch := startDateRegex.FindStringSubmatch(*startDate)
-	if startDateMatch == nil {
-		return false, time.Time{}
-	}
-	y, _ := strconv.Atoi(startDateMatch[1])
-	m, _ := strconv.Atoi(startDateMatch[2])
-	d, _ := strconv.Atoi(startDateMatch[3])
-	date := time.Date(y, time.Month(m), d, 0, 0, 0, 0, timezone)
-	if date.Year() != y || int(date.Month()) != m || date.Day() != d {
-		return false, time.Time{}
-	}
-	return true, date
+	date, err := parseServiceDate(*startDate, timezone)
+	return err == nil, date
 }
 
 func parseVehicleDescriptor(vehicleDesc *gtfsrt.VehicleDescriptor) *VehicleID {
@@ -1035,16 +1136,33 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 		}
 	}
 
+	var images []AlertImage
+	for _, image := range alert.GetImage().GetLocalizedImage() {
+		images = append(images, AlertImage{
+			URL:       image.GetUrl(),
+			MediaType: image.GetMediaType(),
+			Language:  image.GetLanguage(),
+		})
+	}
+
 	gtfsAlert := &Alert{
 		ID:               ID,
 		ActivePeriods:    activePeriods,
 		Cause:            alert.GetCause(),
 		Effect:           alert.GetEffect(),
+		SeverityLevel:    alert.SeverityLevel,
+		CauseDetail:      buildAlertText(alert.GetCauseDetail()),
+		EffectDetail:     buildAlertText(alert.GetEffectDetail()),
 		HasEffect:        alert.Effect != nil,
 		InformedEntities: informedEntities,
 		Header:           buildAlertText(alert.GetHeaderText()),
 		Description:      buildAlertText(alert.GetDescriptionText()),
+		TTSHeader:        buildAlertText(alert.GetTtsHeaderText()),
+		TTSDescription:   buildAlertText(alert.GetTtsDescriptionText()),
 		URL:              buildAlertText(alert.GetUrl()),
+
+		Images:               images,
+		ImageAlternativeText: buildAlertText(alert.GetImageAlternativeText()),
 	}
 	return gtfsAlert, trips
 }
