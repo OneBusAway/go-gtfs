@@ -47,7 +47,12 @@ func New(name constants.StaticFile, reader io.ReadCloser) (*File, error) {
 	}
 	m := map[string]int{}
 	for i, colHeader := range firstRow {
-		m[strings.TrimSpace(colHeader)] = i
+		key := strings.TrimSpace(colHeader)
+		if _, exists := m[key]; exists {
+			_ = reader.Close()
+			return nil, fmt.Errorf("CSV file has duplicate column %q", key)
+		}
+		m[key] = i
 	}
 	return &File{
 		name:          name,
