@@ -23,6 +23,9 @@ type Realtime struct {
 	// Shapes contains added shape payloads in feed order.
 	Shapes []*gtfsrt.Shape
 
+	// ShapeEntities includes feed metadata alongside the same payloads as Shapes.
+	ShapeEntities []RealtimeShapeEntity
+
 	Trips []Trip
 
 	Vehicles []Vehicle
@@ -31,6 +34,23 @@ type Realtime struct {
 
 	// Stops contains dynamically added stop payloads in feed order.
 	Stops []*gtfsrt.Stop
+
+	// StopEntities includes feed metadata alongside the same payloads as Stops.
+	StopEntities []RealtimeStopEntity
+}
+
+// RealtimeShapeEntity preserves metadata for a dynamic shape payload.
+type RealtimeShapeEntity struct {
+	EntityID  string
+	IsDeleted bool
+	Shape     *gtfsrt.Shape
+}
+
+// RealtimeStopEntity preserves metadata for a dynamic stop payload.
+type RealtimeStopEntity struct {
+	EntityID  string
+	IsDeleted bool
+	Stop      *gtfsrt.Stop
 }
 
 type Trip struct {
@@ -579,6 +599,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			shouldSkip[i] = opts.Extension.UpdateAlert(entity.Id, alert)
 		} else if payload := entity.GetShape(); payload != nil {
 			result.Shapes = append(result.Shapes, payload)
+			result.ShapeEntities = append(result.ShapeEntities, RealtimeShapeEntity{EntityID: entity.GetId(), IsDeleted: entity.GetIsDeleted(), Shape: payload})
 		}
 	}
 
@@ -619,6 +640,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			ok = true
 		} else if payload := entity.GetStop(); payload != nil {
 			result.Stops = append(result.Stops, payload)
+			result.StopEntities = append(result.StopEntities, RealtimeStopEntity{EntityID: entity.GetId(), IsDeleted: entity.GetIsDeleted(), Stop: payload})
 			continue
 		} else {
 			continue
