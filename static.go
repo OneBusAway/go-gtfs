@@ -1383,7 +1383,10 @@ func parseTransfers(csv *csv.File, stopIdToStop map[string]*Stop, routeIdToRoute
 		if (transferType == TransferType_RequiresTime || strings.TrimSpace(rawTime) != "") &&
 			(minTime == nil || *minTime < 0) {
 			w = append(w, warnings.NewStaticWarning(csv, warnings.TransferInvalidMinimumTime{Value: rawTime}))
-			continue
+			if transferType == TransferType_RequiresTime {
+				continue
+			}
+			minTime = nil
 		}
 		transfers = append(transfers, Transfer{
 			From:            fromStop,
