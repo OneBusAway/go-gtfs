@@ -55,6 +55,7 @@ func (h *hasher) trip(t *Trip) {
 		h.stringPtr(stu.NyctTrack)
 		h.stringPtr(stu.AssignedStopID)
 		h.number(stu.ScheduleRelationship)
+		hashNumberPtr(h, stu.DepartureOccupancyStatus)
 		for _, event := range []*StopTimeEvent{stu.Arrival, stu.Departure} {
 			h.number(event == nil)
 			if event == nil {

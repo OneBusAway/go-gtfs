@@ -138,6 +138,10 @@ type StopTimeUpdate struct {
 	NyctTrack            *string
 	AssignedStopID       *string
 	ScheduleRelationship StopTimeUpdateScheduleRelationship
+
+	// DepartureOccupancyStatus is the predicted occupancy just after leaving
+	// this stop, including when the feed supplies it without a time prediction.
+	DepartureOccupancyStatus *OccupancyStatus
 }
 
 func (stopTimeUpdate *StopTimeUpdate) GetArrival() StopTimeEvent {
@@ -811,6 +815,8 @@ func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) 
 			NyctTrack:            opts.Extension.GetTrack(stopTimeUpdate),
 			AssignedStopID:       assignedStopID,
 			ScheduleRelationship: stopTimeUpdate.GetScheduleRelationship(),
+
+			DepartureOccupancyStatus: stopTimeUpdate.DepartureOccupancyStatus,
 		})
 	}
 	if tripUpdate.Vehicle == nil {
