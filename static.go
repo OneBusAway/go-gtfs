@@ -2548,6 +2548,11 @@ func parseFrequencies(
 			continue
 		}
 
+		if startTimeDuration >= endTimeDuration {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.FrequencyInvalidWindow{TripID: tripID, StartTime: startTime, EndTime: endTime}))
+			continue
+		}
+
 		exactTimes, valid := parseExactTimes(rawExactTimes)
 		if !valid {
 			w = append(w, warnings.NewStaticWarning(

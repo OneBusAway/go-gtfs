@@ -598,6 +598,17 @@ func (w TransferTripNotOnRoute) Error() string {
 	return fmt.Sprintf("transfer %s %q does not run on route %q", w.TripColumn, w.TripID, w.RouteID)
 }
 
+// FrequencyInvalidWindow reports a frequency window with no departures.
+type FrequencyInvalidWindow struct {
+	TripID    string
+	StartTime string
+	EndTime   string
+}
+
+func (w FrequencyInvalidWindow) Error() string {
+	return fmt.Sprintf("frequency for trip %q starts at %q and must end after it, got %q", w.TripID, w.StartTime, w.EndTime)
+}
+
 // FrequencyInvalidExactTimes is raised when a frequencies.txt row
 // contains an unsupported exact_times value. The frequency is kept
 // and exact_times is read as FrequencyBased.
