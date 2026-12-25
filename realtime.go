@@ -239,6 +239,11 @@ type Alert struct {
 	Header           []AlertText
 	Description      []AlertText
 	URL              []AlertText
+
+	// Images and ImageAlternativeText keep localized alert media in feed order.
+	Images               []AlertImage
+	ImageAlternativeText []AlertText
+
 	// IsDeleted is set when the feed entity carrying this alert has
 	// is_deleted = true, so consumers can drop an alert they kept from an
 	// earlier feed. A deleted entity without an alert payload is skipped
@@ -302,6 +307,13 @@ type AlertInformedEntity struct {
 	DirectionID DirectionID
 	TripID      *TripID
 	StopID      *string
+}
+
+// AlertImage is one localized image supplied by an alert.
+type AlertImage struct {
+	URL       string
+	MediaType string
+	Language  string
 }
 
 type AlertText struct {
@@ -1041,6 +1053,15 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 		}
 	}
 
+	var images []AlertImage
+	for _, image := range alert.GetImage().GetLocalizedImage() {
+		images = append(images, AlertImage{
+			URL:       image.GetUrl(),
+			MediaType: image.GetMediaType(),
+			Language:  image.GetLanguage(),
+		})
+	}
+
 	gtfsAlert := &Alert{
 		ID:               ID,
 		ActivePeriods:    activePeriods,
@@ -1056,6 +1077,9 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 		TTSHeader:        buildAlertText(alert.GetTtsHeaderText()),
 		TTSDescription:   buildAlertText(alert.GetTtsDescriptionText()),
 		URL:              buildAlertText(alert.GetUrl()),
+
+		Images:               images,
+		ImageAlternativeText: buildAlertText(alert.GetImageAlternativeText()),
 	}
 	return gtfsAlert, trips
 }
