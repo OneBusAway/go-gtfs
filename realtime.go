@@ -1,6 +1,7 @@
 package gtfs
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"sort"
@@ -134,6 +135,14 @@ type VehicleID struct {
 	ID           string
 	Label        string
 	LicensePlate string
+}
+
+// vehicleIdentity uses the stable GTFS vehicle ID when the entity has one.
+func vehicleIdentity(id VehicleID) VehicleID {
+	if id.ID != "" {
+		return VehicleID{ID: id.ID}
+	}
+	return id
 }
 
 // Less orders vehicle ids by ID, then Label, then LicensePlate.
@@ -616,12 +625,14 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			}
 			mergeTrip(tripsById[key], *trip)
 		}
+		var vehicleKey VehicleID
 		if vehicle != nil {
 			if vehicle.ID != nil {
-				if _, ok := vehiclesByID[*vehicle.ID]; !ok {
-					vehiclesByID[*vehicle.ID] = &Vehicle{}
+				vehicleKey = vehicleIdentity(*vehicle.ID)
+				if _, ok := vehiclesByID[vehicleKey]; !ok {
+					vehiclesByID[vehicleKey] = &Vehicle{}
 				}
-				mergeVehicle(vehiclesByID[*vehicle.ID], *vehicle)
+				mergeVehicle(vehiclesByID[vehicleKey], *vehicle)
 			} else {
 				vehiclesWithNoID = append(vehiclesWithNoID, vehicle)
 			}
@@ -629,14 +640,14 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		if trip != nil && vehicle != nil {
 			if vehicle.ID != nil {
 				if vehicle.IsEntityInMessage || !tripHasPosition[key] {
-					tripIDToVehicleID[key] = *vehicle.ID
+					tripIDToVehicleID[key] = vehicleKey
 				}
-				if vehicle.IsEntityInMessage || !vehicleHasPositionTrip[*vehicle.ID] {
-					vehicleIDToTripID[*vehicle.ID] = key
+				if vehicle.IsEntityInMessage || !vehicleHasPositionTrip[vehicleKey] {
+					vehicleIDToTripID[vehicleKey] = key
 				}
 				if vehicle.IsEntityInMessage {
 					tripHasPosition[key] = true
-					vehicleHasPositionTrip[*vehicle.ID] = true
+					vehicleHasPositionTrip[vehicleKey] = true
 				}
 			} else {
 				// A trip update's vehicle descriptor with no fields set must not
@@ -807,6 +818,17 @@ func mergeTrip(t *Trip, new Trip) {
 }
 
 func mergeVehicle(v *Vehicle, new Vehicle) {
+	if v.ID != nil && new.ID != nil {
+		id := *new.ID
+		if v.IsEntityInMessage && !new.IsEntityInMessage {
+			id.Label = cmp.Or(v.ID.Label, id.Label)
+			id.LicensePlate = cmp.Or(v.ID.LicensePlate, id.LicensePlate)
+		} else {
+			id.Label = cmp.Or(id.Label, v.ID.Label)
+			id.LicensePlate = cmp.Or(id.LicensePlate, v.ID.LicensePlate)
+		}
+		new.ID = &id
+	}
 	v.ID = new.ID
 	if !new.IsEntityInMessage {
 		return
