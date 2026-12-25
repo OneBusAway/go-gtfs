@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/OneBusAway/go-gtfs/constants"
 	"github.com/OneBusAway/go-gtfs/csv"
@@ -2388,41 +2387,25 @@ func newFlexStopTime(flex FlexStopTime) *FlexStopTime {
 }
 
 func parseGtfsTimeToDuration(s string) (time.Duration, bool) {
-	if s == "" {
+	hours, rest, ok := strings.Cut(s, ":")
+	if !ok {
 		return 0, false
 	}
-	var pieces [3]int
-	var i int
-	sawDigit := false
-	for _, c := range s {
-		if '0' <= c && c <= '9' {
-			pieces[i] = 10*pieces[i] + int(c-'0')
-			sawDigit = true
-		} else if c == ':' {
-			i++
-			if i > 2 {
-				return 0, false
-			}
-		} else if unicode.IsSpace(c) {
-			continue
-		} else {
-			return 0, false
-		}
-	}
-	// A cell of only spaces or colons holds no time; treat it like an
-	// empty cell rather than as midnight.
-	if !sawDigit {
+	minutes, seconds, ok := strings.Cut(rest, ":")
+	if !ok {
 		return 0, false
 	}
-	hours := pieces[0]
-	minutes := pieces[1]
-	seconds := pieces[2]
-
-	if minutes > 59 || seconds > 59 {
+	h, errH := strconv.ParseUint(strings.TrimSpace(hours), 10, 64)
+	m, errM := strconv.ParseUint(strings.TrimSpace(minutes), 10, 8)
+	sec, errS := strconv.ParseUint(strings.TrimSpace(seconds), 10, 8)
+	if errH != nil || errM != nil || errS != nil || m > 59 || sec > 59 {
 		return 0, false
 	}
-
-	return time.Duration((hours*60+minutes)*60+seconds) * time.Second, true
+	maxSeconds := uint64(math.MaxInt64 / int64(time.Second))
+	if h > (maxSeconds-m*60-sec)/3600 {
+		return 0, false
+	}
+	return time.Duration(h*3600+m*60+sec) * time.Second, true
 }
 
 // parseOptionalGtfsTime parses an optional HH:MM:SS cell; nil when the cell is
