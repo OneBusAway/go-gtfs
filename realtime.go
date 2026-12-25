@@ -224,9 +224,16 @@ func (vehicle *Vehicle) GetTrip() Trip {
 }
 
 type Alert struct {
-	ID               string
-	Cause            AlertCause
-	Effect           AlertEffect
+	ID     string
+	Cause  AlertCause
+	Effect AlertEffect
+
+	// SeverityLevel is nil when the feed omits severity.
+	SeverityLevel *gtfsrt.Alert_SeverityLevel
+	// CauseDetail and EffectDetail give localized explanations of the codes.
+	CauseDetail  []AlertText
+	EffectDetail []AlertText
+
 	ActivePeriods    []AlertActivePeriod
 	InformedEntities []AlertInformedEntity
 	Header           []AlertText
@@ -1039,6 +1046,9 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 		ActivePeriods:    activePeriods,
 		Cause:            alert.GetCause(),
 		Effect:           alert.GetEffect(),
+		SeverityLevel:    alert.SeverityLevel,
+		CauseDetail:      buildAlertText(alert.GetCauseDetail()),
+		EffectDetail:     buildAlertText(alert.GetEffectDetail()),
 		HasEffect:        alert.Effect != nil,
 		InformedEntities: informedEntities,
 		Header:           buildAlertText(alert.GetHeaderText()),
