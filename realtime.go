@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/OneBusAway/go-gtfs/extensions"
@@ -361,6 +362,32 @@ type AlertImage struct {
 type AlertText struct {
 	Text     string
 	Language string
+}
+
+// SelectAlertText selects the first case-insensitive language match, using
+// preferences in order. Pass the feed's default language last if known.
+// If none match, an untagged translation takes priority over the first
+// available translation. An empty list has no result.
+func SelectAlertText(texts []AlertText, preferences ...string) (AlertText, bool) {
+	for _, preference := range preferences {
+		if preference == "" {
+			continue
+		}
+		for _, text := range texts {
+			if strings.EqualFold(preference, text.Language) {
+				return text, true
+			}
+		}
+	}
+	for _, text := range texts {
+		if text.Language == "" {
+			return text, true
+		}
+	}
+	if len(texts) == 0 {
+		return AlertText{}, false
+	}
+	return texts[0], true
 }
 
 type ParseRealtimeOptions struct {
