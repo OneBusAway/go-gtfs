@@ -198,6 +198,29 @@ type Service struct {
 	RemovedDates []time.Time
 }
 
+// ActiveOn reports whether service runs on the calendar date represented
+// by date. The clock time and timezone offset do not affect the comparison.
+func (service Service) ActiveOn(date time.Time) bool {
+	const layout = "20060102"
+	day := date.Format(layout)
+	for _, removed := range service.RemovedDates {
+		if removed.Format(layout) == day {
+			return false
+		}
+	}
+	for _, added := range service.AddedDates {
+		if added.Format(layout) == day {
+			return true
+		}
+	}
+	if service.StartDate.IsZero() || service.EndDate.IsZero() ||
+		day < service.StartDate.Format(layout) || day > service.EndDate.Format(layout) {
+		return false
+	}
+	week := [...]bool{service.Sunday, service.Monday, service.Tuesday, service.Wednesday, service.Thursday, service.Friday, service.Saturday}
+	return week[date.Weekday()]
+}
+
 type ScheduledTrip struct {
 	Route                *Route
 	Service              *Service
