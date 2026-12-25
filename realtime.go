@@ -3,6 +3,7 @@ package gtfs
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -593,9 +594,8 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		return nil, fmt.Errorf("failed to parse input as a GTFS Realtime message: %w", err)
 	}
 	result := Realtime{FeedVersion: feedMessage.GetHeader().FeedVersion}
-	if t := feedMessage.GetHeader().Timestamp; t != nil {
-		createdAt := time.Unix(int64(*t), 0).In(opts.timezoneOrUTC())
-		result.CreatedAt = createdAt
+	if timestamp := convertOptionalTimestamp(feedMessage.GetHeader().Timestamp, opts.timezoneOrUTC()); timestamp != nil {
+		result.CreatedAt = *timestamp
 	}
 
 	shouldSkip := make([]bool, len(feedMessage.GetEntity()))
@@ -1141,7 +1141,7 @@ func buildAlertText(ts *gtfsrt.TranslatedString) []AlertText {
 }
 
 func convertOptionalTimestamp(in *uint64, timezone *time.Location) *time.Time {
-	if in == nil {
+	if in == nil || *in > math.MaxInt64 {
 		return nil
 	}
 	out := time.Unix(int64(*in), 0).In(timezone)
