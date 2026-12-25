@@ -1023,7 +1023,15 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 		// In such cases, we can inform the route in one or both directions.
 		// Such cases are not handled by the GTFS-realtime spec, but occur in some feeds such
 		// as the MTA bus alerts feed. See: https://groups.google.com/g/mtadeveloperresources/c/pn_EupBj1nY
-		if tripIDOrNil != nil && !tripIDUniquelyIdentifiesTrip(tripIDOrNil) && tripIDOrNil.RouteID != "" {
+		selectorRoute := entity.RouteId
+		selectorDirection := parseDirectionID_GTFSRealtime(entity.DirectionId)
+		if tripIDOrNil != nil && !tripIDUniquelyIdentifiesTrip(tripIDOrNil) && tripIDOrNil.RouteID != "" &&
+			entity.RouteId == nil && (entity.AgencyId != nil || entity.StopId != nil || entity.RouteType != nil || entity.DirectionId != nil) {
+			selectorRoute = &tripIDOrNil.RouteID
+			if entity.DirectionId == nil {
+				selectorDirection = tripIDOrNil.DirectionID
+			}
+		} else if tripIDOrNil != nil && !tripIDUniquelyIdentifiesTrip(tripIDOrNil) && tripIDOrNil.RouteID != "" {
 			if _, ok := informedRoutesFromTripIDs[tripIDOrNil.RouteID]; !ok {
 				informedRouteOrder = append(informedRouteOrder, tripIDOrNil.RouteID)
 				informedRoutesFromTripIDs[tripIDOrNil.RouteID] = map[DirectionID]bool{}
@@ -1043,9 +1051,9 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 
 		informedEntity := AlertInformedEntity{
 			AgencyID:    entity.AgencyId,
-			RouteID:     entity.RouteId,
+			RouteID:     selectorRoute,
 			RouteType:   parseRouteType_GTFSRealtime(entity.RouteType),
-			DirectionID: parseDirectionID_GTFSRealtime(entity.DirectionId),
+			DirectionID: selectorDirection,
 			TripID:      tripIDOrNil,
 			StopID:      entity.StopId,
 		}
