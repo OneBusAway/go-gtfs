@@ -21,6 +21,9 @@ type Realtime struct {
 	Vehicles []Vehicle
 
 	Alerts []Alert
+
+	// Stops contains dynamically added stop payloads in feed order.
+	Stops []*gtfsrt.Stop
 }
 
 type Trip struct {
@@ -574,6 +577,9 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			alert, alertTrips = parseAlert(entity.GetId(), entityAlert, routes, opts)
 			alert.IsDeleted = entity.GetIsDeleted()
 			ok = true
+		} else if payload := entity.GetStop(); payload != nil {
+			result.Stops = append(result.Stops, payload)
+			continue
 		} else {
 			continue
 		}
