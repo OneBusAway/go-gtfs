@@ -65,6 +65,16 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+type CalendarInvalidWeekday struct {
+	ServiceID string
+	Column    string
+	Value     string
+}
+
+func (w CalendarInvalidWeekday) Error() string {
+	return fmt.Sprintf("calendar service %q has invalid %s flag %q; row ignored", w.ServiceID, w.Column, w.Value)
+}
+
 type MissingColumns struct {
 	Columns []string
 }
