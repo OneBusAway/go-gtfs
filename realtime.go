@@ -228,6 +228,10 @@ type Alert struct {
 	// UNKNOWN_EFFECT in Effect (the proto default), so this is the only way
 	// to tell the two apart.
 	HasEffect bool
+
+	// TTSHeader and TTSDescription contain the spoken variants, in feed order.
+	TTSHeader      []AlertText
+	TTSDescription []AlertText
 }
 
 type AlertCause = gtfsrt.Alert_Cause
@@ -1006,6 +1010,8 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 		InformedEntities: informedEntities,
 		Header:           buildAlertText(alert.GetHeaderText()),
 		Description:      buildAlertText(alert.GetDescriptionText()),
+		TTSHeader:        buildAlertText(alert.GetTtsHeaderText()),
+		TTSDescription:   buildAlertText(alert.GetTtsDescriptionText()),
 		URL:              buildAlertText(alert.GetUrl()),
 	}
 	return gtfsAlert, trips
