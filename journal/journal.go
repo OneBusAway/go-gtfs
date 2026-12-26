@@ -166,6 +166,11 @@ func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
 		createdAt := feedMessage.CreatedAt
 		newActiveTrips := map[string]bool{}
 		for _, tripUpdate := range feedMessage.Trips {
+			switch tripUpdate.ID.ScheduleRelationship {
+			case gtfsrt.TripDescriptor_CANCELED, gtfsrt.TripDescriptor_DELETED:
+				// Let the active-trip comparison mark any previous observations past.
+				continue
+			}
 			tripUID, _, _ := journalTripIdentity(&tripUpdate, createdAt)
 			if existingTrip, ok := trips[tripUID]; ok {
 				existingTrip.update(&tripUpdate, createdAt)
