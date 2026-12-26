@@ -91,6 +91,17 @@ func (w AgencyMissingValues) Error() string {
 	return fmt.Sprintf("agency %q is missing values %s", w.AgencyID, w.Columns)
 }
 
+// CalendarInvalidWeekday reports a weekday flag outside the allowed values 0 and 1.
+type CalendarInvalidWeekday struct {
+	ServiceID string
+	Column    string
+	Value     string
+}
+
+func (w CalendarInvalidWeekday) Error() string {
+	return fmt.Sprintf("calendar service %q has invalid %s flag %q; row ignored", w.ServiceID, w.Column, w.Value)
+}
+
 // CalendarDateDuplicate is raised when a calendar_dates.txt row has the
 // same (service_id, date) pair as an earlier row.
 //

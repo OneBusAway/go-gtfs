@@ -760,7 +760,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 		{
 			File: constants.CalendarFile,
 			Action: func(file *csv.File) (w []warnings.StaticWarning) {
-				parseCalendar(file, serviceIdToService, timezone)
+				w = parseCalendar(file, serviceIdToService, timezone)
 				return
 			},
 			Optional: true,
@@ -1567,12 +1567,12 @@ func parseInt32(s string) *int32 {
 	return &i32
 }
 
-func parseCalendar(f *csv.File, m map[string]Service, timezone *time.Location) {
+func parseCalendar(f *csv.File, m map[string]Service, timezone *time.Location) []warnings.StaticWarning {
 	startDateColumn := f.RequiredColumn("start_date")
 	endDateColumn := f.RequiredColumn("end_date")
 	serviceIDColumn := f.RequiredColumn("service_id")
 	var dayColumns [7]csv.RequiredColumn
-	for i, days := range []string{
+	weekdayColumns := [...]string{
 		"monday",
 		"tuesday",
 		"wednesday",
@@ -1580,20 +1580,33 @@ func parseCalendar(f *csv.File, m map[string]Service, timezone *time.Location) {
 		"friday",
 		"saturday",
 		"sunday",
-	} {
+	}
+	for i, days := range weekdayColumns {
 		dayColumns[i] = f.RequiredColumn(days)
 	}
 
-	if err := f.MissingRequiredColumns(); err != nil {
-		fmt.Println(err)
-		return
+	if w := checkForMissingColumns(f); len(w) > 0 {
+		return w
 	}
 
-	parseBool := func(s string) bool {
-		return strings.TrimSpace(s) == "1"
-	}
+	var w []warnings.StaticWarning
+rows:
 	for f.NextRow() {
 		serviceId := serviceIDColumn.Read()
+		var operates [7]bool
+		for i, column := range dayColumns {
+			raw := strings.TrimSpace(column.Read())
+			switch raw {
+			case "0":
+			case "1":
+				operates[i] = true
+			default:
+				w = append(w, warnings.NewStaticWarning(f, warnings.CalendarInvalidWeekday{
+					ServiceID: serviceId, Column: weekdayColumns[i], Value: raw,
+				}))
+				continue rows
+			}
+		}
 		startDate, err := parseTime(startDateColumn.Read(), timezone)
 		if err != nil {
 			log.Printf("Skipping calendar.txt row because of invalid start_date: %v (service_id %q)", err, serviceId)
@@ -1606,13 +1619,13 @@ func parseCalendar(f *csv.File, m map[string]Service, timezone *time.Location) {
 		}
 		service := Service{
 			Id:        serviceId,
-			Monday:    parseBool(dayColumns[0].Read()),
-			Tuesday:   parseBool(dayColumns[1].Read()),
-			Wednesday: parseBool(dayColumns[2].Read()),
-			Thursday:  parseBool(dayColumns[3].Read()),
-			Friday:    parseBool(dayColumns[4].Read()),
-			Saturday:  parseBool(dayColumns[5].Read()),
-			Sunday:    parseBool(dayColumns[6].Read()),
+			Monday:    operates[0],
+			Tuesday:   operates[1],
+			Wednesday: operates[2],
+			Thursday:  operates[3],
+			Friday:    operates[4],
+			Saturday:  operates[5],
+			Sunday:    operates[6],
 			StartDate: startDate,
 			EndDate:   endDate,
 		}
@@ -1622,6 +1635,7 @@ func parseCalendar(f *csv.File, m map[string]Service, timezone *time.Location) {
 		}
 		m[service.Id] = service
 	}
+	return w
 }
 
 func parseCalendarDates(
