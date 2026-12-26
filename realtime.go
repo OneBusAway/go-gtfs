@@ -659,6 +659,40 @@ func forEachScheduledEntityTrip(entity *gtfsrt.FeedEntity, fn func(*gtfsrt.TripD
 	}
 }
 
+// skipOlderTripUpdates resolves competing measurements for the same run before
+// either report contributes a vehicle assignment or an arrival prediction.
+func skipOlderTripUpdates(entities []*gtfsrt.FeedEntity, skip []bool, opts *ParseRealtimeOptions) {
+	var newest map[realtimeTripKey]uint64
+	for i, entity := range entities {
+		if key, stamp, ok := timestampedTripKey(entity, opts); !skip[i] && ok {
+			if newest == nil {
+				newest = make(map[realtimeTripKey]uint64)
+			}
+			newest[key] = max(newest[key], stamp)
+		}
+	}
+	if len(newest) == 0 {
+		return
+	}
+	for i, entity := range entities {
+		if key, stamp, ok := timestampedTripKey(entity, opts); !skip[i] && ok && stamp < newest[key] {
+			skip[i] = true
+		}
+	}
+}
+
+func timestampedTripKey(entity *gtfsrt.FeedEntity, opts *ParseRealtimeOptions) (realtimeTripKey, uint64, bool) {
+	update := entity.GetTripUpdate()
+	if update == nil || update.Trip == nil || update.Timestamp == nil || *update.Timestamp > lastSecondOfYear9999 {
+		return realtimeTripKey{}, 0, false
+	}
+	id := parseTripDescriptor(update.Trip, opts)
+	if !tripIDUniquelyIdentifiesTrip(&id) || (id.ScheduleRelationship == gtfsrt.TripDescriptor_DUPLICATED && update.GetTripProperties().GetTripId() == "") {
+		return realtimeTripKey{}, 0, false
+	}
+	return tripKey(Trip{ID: id, TripProperties: update.TripProperties}), *update.Timestamp, true
+}
+
 // skipOlderVehiclePositions drops positions superseded by another report
 // for the same vehicle in this feed before trips and vehicles are linked.
 // Untimestamped reports and timestamp ties retain feed order.
@@ -724,6 +758,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	}
 
 	skipOlderVehiclePositions(entities, shouldSkip)
+	skipOlderTripUpdates(entities, shouldSkip, opts)
 	duplicateRuns := indexDuplicateRuns(entities, shouldSkip, opts)
 	routes := scheduledTripRoutes(entities, shouldSkip, opts)
 	tripsById := map[realtimeTripKey]*Trip{}
