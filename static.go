@@ -224,6 +224,17 @@ type Service struct {
 	RemovedDates []time.Time
 }
 
+// ServiceTime converts a GTFS scheduled offset, including times beyond 24:00,
+// to an instant on the given service date. Supply the date in the agency
+// timezone. The service clock starts twelve elapsed hours before local noon.
+func ServiceTime(date time.Time, offset time.Duration) time.Time {
+	if date.IsZero() {
+		return date.Add(offset)
+	}
+	year, month, day := date.Date()
+	return time.Date(year, month, day, 12, 0, 0, 0, date.Location()).Add(-12 * time.Hour).Add(offset)
+}
+
 // ActiveOn reports whether service runs on the calendar date represented
 // by date. The clock time and timezone offset do not affect the comparison.
 func (service Service) ActiveOn(date time.Time) bool {

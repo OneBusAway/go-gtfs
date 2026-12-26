@@ -142,11 +142,11 @@ func journalTripIdentity(update *gtfs.Trip, feedTime time.Time) (uid, id string,
 			offset := time.Duration(h)*time.Hour + time.Duration(minutesSeconds.Minute())*time.Minute +
 				time.Duration(minutesSeconds.Second())*time.Second
 			uid := "duplicate:" + properties.GetStartDate() + "/" + properties.GetStartTime() + "/" + runID
-			return uid, runID, serviceStartTime(date, offset)
+			return uid, runID, gtfs.ServiceTime(date, offset)
 		}
 	}
 
-	start = serviceStartTime(update.ID.StartDate, update.ID.StartTime)
+	start = gtfs.ServiceTime(update.ID.StartDate, update.ID.StartTime)
 	id = update.ID.ID
 	// NYCT trip IDs prefix an underscore-delimited name with the six-digit
 	// scheduled start. Keep that journal format and use the entire ID for
@@ -155,16 +155,6 @@ func journalTripIdentity(update *gtfs.Trip, feedTime time.Time) (uid, id string,
 		return fmt.Sprintf("%d%s", start.Unix(), id[6:]), id, start
 	}
 	return fmt.Sprintf("%d:%s", start.Unix(), id), id, start
-}
-
-// serviceStartTime applies a GTFS time relative to local noon minus 12 hours.
-func serviceStartTime(date time.Time, offset time.Duration) time.Time {
-	if date.IsZero() {
-		return date.Add(offset)
-	}
-	year, month, day := date.Date()
-	noon := time.Date(year, month, day, 12, 0, 0, 0, date.Location())
-	return noon.Add(offset - 12*time.Hour)
 }
 
 func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
