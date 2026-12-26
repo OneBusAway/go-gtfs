@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"iter"
 	"log"
 	"math"
 	"slices"
@@ -14,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/OneBusAway/go-gtfs/constants"
 	"github.com/OneBusAway/go-gtfs/csv"
@@ -173,6 +173,15 @@ func (stop Stop) EffectiveWheelchairBoarding() WheelchairBoarding {
 		return stop.Parent.WheelchairBoarding
 	}
 	return stop.WheelchairBoarding
+}
+
+// EffectiveTimezone returns the root station's timezone for a child stop.
+// When the relevant stop has no timezone, use the supplied agency timezone.
+func (stop *Stop) EffectiveTimezone(agencyTimezone string) string {
+	if timezone := stop.Root().Timezone; timezone != "" {
+		return timezone
+	}
+	return agencyTimezone
 }
 
 type Transfer struct {
@@ -407,6 +416,21 @@ type Frequency struct {
 	EndTime    time.Duration
 	Headway    time.Duration
 	ExactTimes ExactTimes
+}
+
+// ExactDepartures yields scheduled departure offsets from StartTime through
+// the last one before EndTime. Headway-based or invalid windows yield none.
+func (f Frequency) ExactDepartures() iter.Seq[time.Duration] {
+	return func(yield func(time.Duration) bool) {
+		if f.ExactTimes != ScheduleBased || f.Headway <= 0 || f.StartTime < 0 || f.StartTime >= f.EndTime {
+			return
+		}
+		for departure := f.StartTime; ; departure += f.Headway {
+			if !yield(departure) || f.Headway >= f.EndTime-departure {
+				return
+			}
+		}
+	}
 }
 
 // BookingRule corresponds to a single row in the booking_rules.txt file.
@@ -751,6 +775,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 				for _, service := range serviceIdToService {
 					result.Services = append(result.Services, service)
 				}
+				slices.SortFunc(result.Services, func(a, b Service) int { return cmp.Compare(a.Id, b.Id) })
 			},
 			Optional: true,
 		},
@@ -1225,6 +1250,8 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 		stops[stopIdToIndex[stopId]].Parent = &stops[parentStopIndex]
 	}
 
+	w = append(w, removeStopParentCycles(stops)...)
+
 	// Inherit wheelchair boarding from parent stops if specified.
 	if inheritWheelchairBoarding {
 		for i := range stops {
@@ -1234,6 +1261,36 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 	}
 
 	return stops, w
+}
+
+// removeStopParentCycles disconnects the cycle itself while preserving
+// the parent relationships of stops that only lead to it.
+func removeStopParentCycles(stops []Stop) []warnings.StaticWarning {
+	var result []warnings.StaticWarning
+	walk := make(map[*Stop]int)
+	for i := range stops {
+		for stop := &stops[i]; stop.Parent != nil; stop = stop.Parent {
+			if first, seen := walk[stop]; seen {
+				if first == i {
+					for member := stop; ; {
+						parent := member.Parent
+						member.Parent = nil
+						result = append(result, warnings.NewFileWarning(constants.StopsFile, warnings.StopParentCycle{
+							StopID:   member.Id,
+							ParentID: parent.Id,
+						}))
+						if parent == stop {
+							break
+						}
+						member = parent
+					}
+				}
+				break
+			}
+			walk[stop] = i
+		}
+	}
+	return result
 }
 
 func parseLocationGroups(csv *csv.File) ([]LocationGroup, []warnings.StaticWarning) {
@@ -1456,11 +1513,21 @@ func parseTransfers(csv *csv.File, stopIdToStop map[string]*Stop, routeIdToRoute
 		if len(w) > warningsBefore {
 			continue
 		}
+		rawTime := transferTimeColumn.Read()
+		minTime := parseInt32(rawTime)
+		if (transferType == TransferType_RequiresTime || strings.TrimSpace(rawTime) != "") &&
+			(minTime == nil || *minTime < 0) {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.TransferInvalidMinimumTime{Value: rawTime}))
+			if transferType == TransferType_RequiresTime {
+				continue
+			}
+			minTime = nil
+		}
 		transfers = append(transfers, Transfer{
 			From:            fromStop,
 			To:              toStop,
 			Type:            transferType,
-			MinTransferTime: parseInt32(transferTimeColumn.Read()),
+			MinTransferTime: minTime,
 			FromRoute:       fromRoute,
 			ToRoute:         toRoute,
 			FromTrip:        fromTrip,
@@ -2375,41 +2442,25 @@ func newFlexStopTime(flex FlexStopTime) *FlexStopTime {
 }
 
 func parseGtfsTimeToDuration(s string) (time.Duration, bool) {
-	if s == "" {
+	hours, rest, ok := strings.Cut(s, ":")
+	if !ok {
 		return 0, false
 	}
-	var pieces [3]int
-	var i int
-	sawDigit := false
-	for _, c := range s {
-		if '0' <= c && c <= '9' {
-			pieces[i] = 10*pieces[i] + int(c-'0')
-			sawDigit = true
-		} else if c == ':' {
-			i++
-			if i > 2 {
-				return 0, false
-			}
-		} else if unicode.IsSpace(c) {
-			continue
-		} else {
-			return 0, false
-		}
-	}
-	// A cell of only spaces or colons holds no time; treat it like an
-	// empty cell rather than as midnight.
-	if !sawDigit {
+	minutes, seconds, ok := strings.Cut(rest, ":")
+	if !ok {
 		return 0, false
 	}
-	hours := pieces[0]
-	minutes := pieces[1]
-	seconds := pieces[2]
-
-	if minutes > 59 || seconds > 59 {
+	h, errH := strconv.ParseUint(strings.TrimSpace(hours), 10, 64)
+	m, errM := strconv.ParseUint(strings.TrimSpace(minutes), 10, 8)
+	sec, errS := strconv.ParseUint(strings.TrimSpace(seconds), 10, 8)
+	if errH != nil || errM != nil || errS != nil || m > 59 || sec > 59 {
 		return 0, false
 	}
-
-	return time.Duration((hours*60+minutes)*60+seconds) * time.Second, true
+	maxSeconds := uint64(math.MaxInt64 / int64(time.Second))
+	if h > (maxSeconds-m*60-sec)/3600 {
+		return 0, false
+	}
+	return time.Duration(h*3600+m*60+sec) * time.Second, true
 }
 
 // parseOptionalGtfsTime parses an optional HH:MM:SS cell; nil when the cell is
@@ -2562,6 +2613,11 @@ func (r *shapeReader) eachRow(accept func(shapeID string, row ShapeRow) bool) {
 		}
 		if shapePtLat == nil || shapePtLon == nil || shapePtSequence == nil {
 			log.Printf("Skipping shape point for shape_id %q because shape_pt_lat %q, shape_pt_lon %q or shape_pt_sequence %q is not a number", shapeID, rawShapePtLat, rawShapePtLon, rawShapePtSequence)
+			continue
+		}
+
+		if math.Abs(*shapePtLat) > 90 || math.Abs(*shapePtLon) > 180 || *shapePtSequence < 0 {
+			log.Printf("Skipping shape point for shape_id %q with out-of-range coordinates or sequence %d", shapeID, *shapePtSequence)
 			continue
 		}
 

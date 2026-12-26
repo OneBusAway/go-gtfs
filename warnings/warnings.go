@@ -65,14 +65,13 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
-type StopInvalidCoordinate struct {
-	StopID string
-	Column string
-	Value  string
+type StopParentCycle struct {
+	StopID   string
+	ParentID string
 }
 
-func (w StopInvalidCoordinate) Error() string {
-	return fmt.Sprintf("stop %q has invalid %s %q; read as unset", w.StopID, w.Column, w.Value)
+func (w StopParentCycle) Error() string {
+	return fmt.Sprintf("stop %q has a cyclic parent_station link to %q; link ignored", w.StopID, w.ParentID)
 }
 
 type MissingColumns struct {
@@ -254,6 +253,17 @@ type StopInvalidLocationType struct {
 
 func (w StopInvalidLocationType) Error() string {
 	return fmt.Sprintf("stop %q has invalid location_type %q; read as a stop", w.StopID, w.Value)
+}
+
+// StopInvalidCoordinate reports an out-of-range or non-finite stop coordinate.
+type StopInvalidCoordinate struct {
+	StopID string
+	Column string
+	Value  string
+}
+
+func (w StopInvalidCoordinate) Error() string {
+	return fmt.Sprintf("stop %q has invalid %s %q; read as unset", w.StopID, w.Column, w.Value)
 }
 
 // StopUnknownLevel is raised when a stops.txt row names a level_id that
@@ -552,6 +562,15 @@ type TransferMissingStop struct {
 
 func (w TransferMissingStop) Error() string {
 	return fmt.Sprintf("transfer is missing %s", w.Column)
+}
+
+// TransferInvalidMinimumTime reports a transfer with an unusable minimum duration.
+type TransferInvalidMinimumTime struct {
+	Value string
+}
+
+func (w TransferInvalidMinimumTime) Error() string {
+	return fmt.Sprintf("min_transfer_time must be a non-negative integer, got %q", w.Value)
 }
 
 // TransferInvalidType is raised when a transfers.txt row has a transfer_type
