@@ -282,6 +282,17 @@ func (w StopInvalidLocationType) Error() string {
 	return fmt.Sprintf("stop %q has invalid location_type %q; read as a stop", w.StopID, w.Value)
 }
 
+// StopInvalidCoordinate reports an out-of-range or non-finite stop coordinate.
+type StopInvalidCoordinate struct {
+	StopID string
+	Column string
+	Value  string
+}
+
+func (w StopInvalidCoordinate) Error() string {
+	return fmt.Sprintf("stop %q has invalid %s %q; read as unset", w.StopID, w.Column, w.Value)
+}
+
 // StopUnknownLevel is raised when a stops.txt row names a level_id that
 // levels.txt does not define. The stop is kept without a level.
 type StopUnknownLevel struct {
