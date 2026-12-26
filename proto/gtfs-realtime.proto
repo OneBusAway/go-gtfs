@@ -586,6 +586,12 @@ message Alert {
   // If multiple ranges are given, the alert will be shown during all of them.
   repeated TimeRange active_period = 1;
 
+  // Windows when the alert should be displayed for information.
+  repeated TimeRange communication_period = 2;
+
+  // Windows when the alert affects transit service.
+  repeated TimeRange impact_period = 3;
+
   // Entities whose users we should notify of this alert.
   repeated EntitySelector informed_entity = 5;
 

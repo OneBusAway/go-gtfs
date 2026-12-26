@@ -1496,6 +1496,10 @@ type Alert struct {
 	// alert will be shown as long as it appears in the feed.
 	// If multiple ranges are given, the alert will be shown during all of them.
 	ActivePeriod []*TimeRange `protobuf:"bytes,1,rep,name=active_period,json=activePeriod" json:"active_period,omitempty"`
+	// Windows when the alert should be displayed for information.
+	CommunicationPeriod []*TimeRange `protobuf:"bytes,2,rep,name=communication_period,json=communicationPeriod" json:"communication_period,omitempty"`
+	// Windows when the alert affects transit service.
+	ImpactPeriod []*TimeRange `protobuf:"bytes,3,rep,name=impact_period,json=impactPeriod" json:"impact_period,omitempty"`
 	// Entities whose users we should notify of this alert.
 	InformedEntity []*EntitySelector `protobuf:"bytes,5,rep,name=informed_entity,json=informedEntity" json:"informed_entity,omitempty"`
 	Cause          *Alert_Cause      `protobuf:"varint,6,opt,name=cause,enum=transit_realtime.Alert_Cause,def=1" json:"cause,omitempty"`
@@ -1571,6 +1575,20 @@ func (*Alert) Descriptor() ([]byte, []int) {
 func (x *Alert) GetActivePeriod() []*TimeRange {
 	if x != nil {
 		return x.ActivePeriod
+	}
+	return nil
+}
+
+func (x *Alert) GetCommunicationPeriod() []*TimeRange {
+	if x != nil {
+		return x.CommunicationPeriod
+	}
+	return nil
+}
+
+func (x *Alert) GetImpactPeriod() []*TimeRange {
+	if x != nil {
+		return x.ImpactPeriod
 	}
 	return nil
 }
@@ -3559,9 +3577,11 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\x04FULL\x10\x05\x12\x1c\n" +
 	"\x18NOT_ACCEPTING_PASSENGERS\x10\x06\x12\x15\n" +
 	"\x11NO_DATA_AVAILABLE\x10\a\x12\x11\n" +
-	"\rNOT_BOARDABLE\x10\b*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xa4\f\n" +
+	"\rNOT_BOARDABLE\x10\b*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xb6\r\n" +
 	"\x05Alert\x12@\n" +
-	"\ractive_period\x18\x01 \x03(\v2\x1b.transit_realtime.TimeRangeR\factivePeriod\x12I\n" +
+	"\ractive_period\x18\x01 \x03(\v2\x1b.transit_realtime.TimeRangeR\factivePeriod\x12N\n" +
+	"\x14communication_period\x18\x02 \x03(\v2\x1b.transit_realtime.TimeRangeR\x13communicationPeriod\x12@\n" +
+	"\rimpact_period\x18\x03 \x03(\v2\x1b.transit_realtime.TimeRangeR\fimpactPeriod\x12I\n" +
 	"\x0finformed_entity\x18\x05 \x03(\v2 .transit_realtime.EntitySelectorR\x0einformedEntity\x12B\n" +
 	"\x05cause\x18\x06 \x01(\x0e2\x1d.transit_realtime.Alert.Cause:\rUNKNOWN_CAUSER\x05cause\x12F\n" +
 	"\x06effect\x18\a \x01(\x0e2\x1e.transit_realtime.Alert.Effect:\x0eUNKNOWN_EFFECTR\x06effect\x124\n" +
@@ -3798,48 +3818,50 @@ var file_proto_gtfs_realtime_proto_depIdxs = []int32{
 	4,  // 18: transit_realtime.VehiclePosition.occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
 	33, // 19: transit_realtime.VehiclePosition.multi_carriage_details:type_name -> transit_realtime.VehiclePosition.CarriageDetails
 	17, // 20: transit_realtime.Alert.active_period:type_name -> transit_realtime.TimeRange
-	21, // 21: transit_realtime.Alert.informed_entity:type_name -> transit_realtime.EntitySelector
-	5,  // 22: transit_realtime.Alert.cause:type_name -> transit_realtime.Alert.Cause
-	6,  // 23: transit_realtime.Alert.effect:type_name -> transit_realtime.Alert.Effect
-	22, // 24: transit_realtime.Alert.url:type_name -> transit_realtime.TranslatedString
-	22, // 25: transit_realtime.Alert.header_text:type_name -> transit_realtime.TranslatedString
-	22, // 26: transit_realtime.Alert.description_text:type_name -> transit_realtime.TranslatedString
-	22, // 27: transit_realtime.Alert.tts_header_text:type_name -> transit_realtime.TranslatedString
-	22, // 28: transit_realtime.Alert.tts_description_text:type_name -> transit_realtime.TranslatedString
-	7,  // 29: transit_realtime.Alert.severity_level:type_name -> transit_realtime.Alert.SeverityLevel
-	23, // 30: transit_realtime.Alert.image:type_name -> transit_realtime.TranslatedImage
-	22, // 31: transit_realtime.Alert.image_alternative_text:type_name -> transit_realtime.TranslatedString
-	22, // 32: transit_realtime.Alert.cause_detail:type_name -> transit_realtime.TranslatedString
-	22, // 33: transit_realtime.Alert.effect_detail:type_name -> transit_realtime.TranslatedString
-	8,  // 34: transit_realtime.TripDescriptor.schedule_relationship:type_name -> transit_realtime.TripDescriptor.ScheduleRelationship
-	34, // 35: transit_realtime.TripDescriptor.modified_trip:type_name -> transit_realtime.TripDescriptor.ModifiedTripSelector
-	9,  // 36: transit_realtime.VehicleDescriptor.wheelchair_accessible:type_name -> transit_realtime.VehicleDescriptor.WheelchairAccessible
-	19, // 37: transit_realtime.EntitySelector.trip:type_name -> transit_realtime.TripDescriptor
-	35, // 38: transit_realtime.TranslatedString.translation:type_name -> transit_realtime.TranslatedString.Translation
-	36, // 39: transit_realtime.TranslatedImage.localized_image:type_name -> transit_realtime.TranslatedImage.LocalizedImage
-	22, // 40: transit_realtime.Stop.stop_code:type_name -> transit_realtime.TranslatedString
-	22, // 41: transit_realtime.Stop.stop_name:type_name -> transit_realtime.TranslatedString
-	22, // 42: transit_realtime.Stop.tts_stop_name:type_name -> transit_realtime.TranslatedString
-	22, // 43: transit_realtime.Stop.stop_desc:type_name -> transit_realtime.TranslatedString
-	22, // 44: transit_realtime.Stop.stop_url:type_name -> transit_realtime.TranslatedString
-	10, // 45: transit_realtime.Stop.wheelchair_boarding:type_name -> transit_realtime.Stop.WheelchairBoarding
-	22, // 46: transit_realtime.Stop.platform_code:type_name -> transit_realtime.TranslatedString
-	38, // 47: transit_realtime.TripModifications.selected_trips:type_name -> transit_realtime.TripModifications.SelectedTrips
-	37, // 48: transit_realtime.TripModifications.modifications:type_name -> transit_realtime.TripModifications.Modification
-	29, // 49: transit_realtime.TripUpdate.StopTimeUpdate.arrival:type_name -> transit_realtime.TripUpdate.StopTimeEvent
-	29, // 50: transit_realtime.TripUpdate.StopTimeUpdate.departure:type_name -> transit_realtime.TripUpdate.StopTimeEvent
-	4,  // 51: transit_realtime.TripUpdate.StopTimeUpdate.departure_occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
-	1,  // 52: transit_realtime.TripUpdate.StopTimeUpdate.schedule_relationship:type_name -> transit_realtime.TripUpdate.StopTimeUpdate.ScheduleRelationship
-	32, // 53: transit_realtime.TripUpdate.StopTimeUpdate.stop_time_properties:type_name -> transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties
-	4,  // 54: transit_realtime.VehiclePosition.CarriageDetails.occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
-	27, // 55: transit_realtime.TripModifications.Modification.start_stop_selector:type_name -> transit_realtime.StopSelector
-	27, // 56: transit_realtime.TripModifications.Modification.end_stop_selector:type_name -> transit_realtime.StopSelector
-	28, // 57: transit_realtime.TripModifications.Modification.replacement_stops:type_name -> transit_realtime.ReplacementStop
-	58, // [58:58] is the sub-list for method output_type
-	58, // [58:58] is the sub-list for method input_type
-	58, // [58:58] is the sub-list for extension type_name
-	58, // [58:58] is the sub-list for extension extendee
-	0,  // [0:58] is the sub-list for field type_name
+	17, // 21: transit_realtime.Alert.communication_period:type_name -> transit_realtime.TimeRange
+	17, // 22: transit_realtime.Alert.impact_period:type_name -> transit_realtime.TimeRange
+	21, // 23: transit_realtime.Alert.informed_entity:type_name -> transit_realtime.EntitySelector
+	5,  // 24: transit_realtime.Alert.cause:type_name -> transit_realtime.Alert.Cause
+	6,  // 25: transit_realtime.Alert.effect:type_name -> transit_realtime.Alert.Effect
+	22, // 26: transit_realtime.Alert.url:type_name -> transit_realtime.TranslatedString
+	22, // 27: transit_realtime.Alert.header_text:type_name -> transit_realtime.TranslatedString
+	22, // 28: transit_realtime.Alert.description_text:type_name -> transit_realtime.TranslatedString
+	22, // 29: transit_realtime.Alert.tts_header_text:type_name -> transit_realtime.TranslatedString
+	22, // 30: transit_realtime.Alert.tts_description_text:type_name -> transit_realtime.TranslatedString
+	7,  // 31: transit_realtime.Alert.severity_level:type_name -> transit_realtime.Alert.SeverityLevel
+	23, // 32: transit_realtime.Alert.image:type_name -> transit_realtime.TranslatedImage
+	22, // 33: transit_realtime.Alert.image_alternative_text:type_name -> transit_realtime.TranslatedString
+	22, // 34: transit_realtime.Alert.cause_detail:type_name -> transit_realtime.TranslatedString
+	22, // 35: transit_realtime.Alert.effect_detail:type_name -> transit_realtime.TranslatedString
+	8,  // 36: transit_realtime.TripDescriptor.schedule_relationship:type_name -> transit_realtime.TripDescriptor.ScheduleRelationship
+	34, // 37: transit_realtime.TripDescriptor.modified_trip:type_name -> transit_realtime.TripDescriptor.ModifiedTripSelector
+	9,  // 38: transit_realtime.VehicleDescriptor.wheelchair_accessible:type_name -> transit_realtime.VehicleDescriptor.WheelchairAccessible
+	19, // 39: transit_realtime.EntitySelector.trip:type_name -> transit_realtime.TripDescriptor
+	35, // 40: transit_realtime.TranslatedString.translation:type_name -> transit_realtime.TranslatedString.Translation
+	36, // 41: transit_realtime.TranslatedImage.localized_image:type_name -> transit_realtime.TranslatedImage.LocalizedImage
+	22, // 42: transit_realtime.Stop.stop_code:type_name -> transit_realtime.TranslatedString
+	22, // 43: transit_realtime.Stop.stop_name:type_name -> transit_realtime.TranslatedString
+	22, // 44: transit_realtime.Stop.tts_stop_name:type_name -> transit_realtime.TranslatedString
+	22, // 45: transit_realtime.Stop.stop_desc:type_name -> transit_realtime.TranslatedString
+	22, // 46: transit_realtime.Stop.stop_url:type_name -> transit_realtime.TranslatedString
+	10, // 47: transit_realtime.Stop.wheelchair_boarding:type_name -> transit_realtime.Stop.WheelchairBoarding
+	22, // 48: transit_realtime.Stop.platform_code:type_name -> transit_realtime.TranslatedString
+	38, // 49: transit_realtime.TripModifications.selected_trips:type_name -> transit_realtime.TripModifications.SelectedTrips
+	37, // 50: transit_realtime.TripModifications.modifications:type_name -> transit_realtime.TripModifications.Modification
+	29, // 51: transit_realtime.TripUpdate.StopTimeUpdate.arrival:type_name -> transit_realtime.TripUpdate.StopTimeEvent
+	29, // 52: transit_realtime.TripUpdate.StopTimeUpdate.departure:type_name -> transit_realtime.TripUpdate.StopTimeEvent
+	4,  // 53: transit_realtime.TripUpdate.StopTimeUpdate.departure_occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
+	1,  // 54: transit_realtime.TripUpdate.StopTimeUpdate.schedule_relationship:type_name -> transit_realtime.TripUpdate.StopTimeUpdate.ScheduleRelationship
+	32, // 55: transit_realtime.TripUpdate.StopTimeUpdate.stop_time_properties:type_name -> transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties
+	4,  // 56: transit_realtime.VehiclePosition.CarriageDetails.occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
+	27, // 57: transit_realtime.TripModifications.Modification.start_stop_selector:type_name -> transit_realtime.StopSelector
+	27, // 58: transit_realtime.TripModifications.Modification.end_stop_selector:type_name -> transit_realtime.StopSelector
+	28, // 59: transit_realtime.TripModifications.Modification.replacement_stops:type_name -> transit_realtime.ReplacementStop
+	60, // [60:60] is the sub-list for method output_type
+	60, // [60:60] is the sub-list for method input_type
+	60, // [60:60] is the sub-list for extension type_name
+	60, // [60:60] is the sub-list for extension extendee
+	0,  // [0:60] is the sub-list for field type_name
 }
 
 func init() { file_proto_gtfs_realtime_proto_init() }

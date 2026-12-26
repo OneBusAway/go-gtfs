@@ -303,7 +303,11 @@ type Alert struct {
 	CauseDetail  []AlertText
 	EffectDetail []AlertText
 
-	ActivePeriods    []AlertActivePeriod
+	ActivePeriods []AlertActivePeriod
+	// CommunicationPeriods describes when the alert should be displayed.
+	CommunicationPeriods []AlertActivePeriod
+	// ImpactPeriods describes when service is affected.
+	ImpactPeriods    []AlertActivePeriod
 	InformedEntities []AlertInformedEntity
 	Header           []AlertText
 	Description      []AlertText
@@ -329,17 +333,22 @@ type Alert struct {
 	TTSDescription []AlertText
 }
 
-// ActiveAt reports whether the alert applies at the given time. An empty set of active
-// periods applies at all times. A specified start is inclusive and a
-// specified end is exclusive. Deleted alerts are inactive.
+// ActiveAt reports whether the alert should be displayed at the given time.
+// It uses communication periods when present and falls back to legacy active
+// periods. Without either kind of window, the alert may be displayed at any
+// time. Starts are inclusive, ends are exclusive, and deleted alerts are inactive.
 func (alert Alert) ActiveAt(at time.Time) bool {
 	if alert.IsDeleted {
 		return false
 	}
-	if len(alert.ActivePeriods) == 0 {
+	periods := alert.CommunicationPeriods
+	if len(periods) == 0 {
+		periods = alert.ActivePeriods
+	}
+	if len(periods) == 0 {
 		return true
 	}
-	for _, period := range alert.ActivePeriods {
+	for _, period := range periods {
 		if (period.StartsAt == nil || !at.Before(*period.StartsAt)) &&
 			(period.EndsAt == nil || at.Before(*period.EndsAt)) {
 			return true
@@ -1167,14 +1176,18 @@ func parseVehicleDescriptor(vehicleDesc *gtfsrt.VehicleDescriptor) *VehicleID {
 	return &vehicleID
 }
 
-func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *ParseRealtimeOptions) (*Alert, []Trip) {
-	var activePeriods []AlertActivePeriod
-	for _, entity := range alert.GetActivePeriod() {
-		activePeriods = append(activePeriods, AlertActivePeriod{
-			StartsAt: convertOptionalTimestamp(entity.Start, opts.timezoneOrUTC()),
-			EndsAt:   convertOptionalTimestamp(entity.End, opts.timezoneOrUTC()),
+func parseAlertPeriods(ranges []*gtfsrt.TimeRange, timezone *time.Location) []AlertActivePeriod {
+	var periods []AlertActivePeriod
+	for _, window := range ranges {
+		periods = append(periods, AlertActivePeriod{
+			StartsAt: convertOptionalTimestamp(window.Start, timezone),
+			EndsAt:   convertOptionalTimestamp(window.End, timezone),
 		})
 	}
+	return periods
+}
+
+func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *ParseRealtimeOptions) (*Alert, []Trip) {
 	var informedEntities []AlertInformedEntity
 	var trips []Trip
 	var informedRoutes = make(map[string]bool)
@@ -1285,20 +1298,22 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 	}
 
 	gtfsAlert := &Alert{
-		ID:               ID,
-		ActivePeriods:    activePeriods,
-		Cause:            alert.GetCause(),
-		Effect:           alert.GetEffect(),
-		SeverityLevel:    alert.SeverityLevel,
-		CauseDetail:      buildAlertText(alert.GetCauseDetail()),
-		EffectDetail:     buildAlertText(alert.GetEffectDetail()),
-		HasEffect:        alert.Effect != nil,
-		InformedEntities: informedEntities,
-		Header:           buildAlertText(alert.GetHeaderText()),
-		Description:      buildAlertText(alert.GetDescriptionText()),
-		TTSHeader:        buildAlertText(alert.GetTtsHeaderText()),
-		TTSDescription:   buildAlertText(alert.GetTtsDescriptionText()),
-		URL:              buildAlertText(alert.GetUrl()),
+		ID:                   ID,
+		ActivePeriods:        parseAlertPeriods(alert.GetActivePeriod(), opts.timezoneOrUTC()),
+		CommunicationPeriods: parseAlertPeriods(alert.GetCommunicationPeriod(), opts.timezoneOrUTC()),
+		ImpactPeriods:        parseAlertPeriods(alert.GetImpactPeriod(), opts.timezoneOrUTC()),
+		Cause:                alert.GetCause(),
+		Effect:               alert.GetEffect(),
+		SeverityLevel:        alert.SeverityLevel,
+		CauseDetail:          buildAlertText(alert.GetCauseDetail()),
+		EffectDetail:         buildAlertText(alert.GetEffectDetail()),
+		HasEffect:            alert.Effect != nil,
+		InformedEntities:     informedEntities,
+		Header:               buildAlertText(alert.GetHeaderText()),
+		Description:          buildAlertText(alert.GetDescriptionText()),
+		TTSHeader:            buildAlertText(alert.GetTtsHeaderText()),
+		TTSDescription:       buildAlertText(alert.GetTtsDescriptionText()),
+		URL:                  buildAlertText(alert.GetUrl()),
 
 		Images:               images,
 		ImageAlternativeText: buildAlertText(alert.GetImageAlternativeText()),
