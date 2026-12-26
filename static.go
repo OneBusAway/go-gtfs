@@ -73,6 +73,10 @@ type Static struct {
 
 	// Licenses contains the usable declarations in licenses.txt.
 	Licenses []License
+	// UnusableLicenseTables lists names with a declaration in licenses.txt
+	// but no usable license. These tables cannot inherit the feed-wide license.
+	// An empty name represents an unusable feed-wide declaration.
+	UnusableLicenseTables []string
 
 	// Warnings raised during GTFS static parsing.
 	Warnings []warnings.StaticWarning
@@ -592,13 +596,16 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 		{
 			File: constants.LicensesFile,
 			Action: func(file *csv.File) (w []warnings.StaticWarning) {
-				result.Licenses, w = parseLicenses(file)
+				result.Licenses, result.UnusableLicenseTables, w = parseLicenses(file)
 				return
 			},
 			Optional: true,
 			// A partial set of table overrides could make the default
 			// declaration appear to apply to a differently licensed table.
-			Discard: func() { result.Licenses = nil },
+			Discard: func() {
+				result.Licenses = nil
+				result.UnusableLicenseTables = nil
+			},
 		},
 		{
 			File: constants.FeedInfoFile,

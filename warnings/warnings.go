@@ -76,6 +76,7 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+// StopParentCycle reports a parent station link removed because it forms a cycle.
 type StopParentCycle struct {
 	StopID   string
 	ParentID string

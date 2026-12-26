@@ -64,6 +64,14 @@ func TestFlexWarningKindsHaveMessages(t *testing.T) {
 		{FeedInfoInvalidDate{Column: "feed_end_date", Value: "x"}, `feed info feed_end_date "x" is not a YYYYMMDD date`},
 		{CalendarDateDuplicate{ServiceID: "S1", Date: "20261223", FirstExceptionType: "1", DuplicateExceptionType: "2", FirstRowNumber: 1}, `calendar_dates.txt has duplicate (service_id, date) pair ("S1", "20261223"): first row 1 has exception_type "1"; duplicate row has exception_type "2"`},
 		{FrequencyInvalidExactTimes{TripID: "t", Value: "2"}, `frequency for trip "t" has invalid exact_times "2"; read as frequency-based`},
+		{StopParentCycle{StopID: "s", ParentID: "p"}, `stop "s" has a cyclic parent_station link to "p"; link ignored`},
+		{StopInvalidCoordinate{StopID: "s", Column: "stop_lat", Value: "91"}, `stop "s" has invalid stop_lat "91"; read as unset`},
+		{FeedInfoInvertedDates{}, "feed_end_date is before feed_start_date; both bounds read as unset"},
+		{LocationDuplicateID{LocationID: "l"}, `location "l" has a duplicate id; feature ignored`},
+		{LocationGroupDuplicateStop{GroupID: "g", StopID: "s"}, `location group "g" already includes stop "s"; duplicate row ignored`},
+		{FrequencyOverlappingWindow{TripID: "t", StartTime: "08:00:00", EndTime: "09:00:00"}, `frequency "08:00:00" to "09:00:00" for trip "t" overlaps an earlier window; row ignored`},
+		{CalendarInvalidWeekday{ServiceID: "s", Column: "monday", Value: "2"}, `calendar service "s" has invalid monday flag "2"; row ignored`},
+		{LicenseInvalid{TableName: "stops", Reason: "r"}, `license for table "stops" ignored: r`},
 	} {
 		if got := tc.kind.Error(); got != tc.want {
 			t.Errorf("%T.Error() = %q, want %q", tc.kind, got, tc.want)

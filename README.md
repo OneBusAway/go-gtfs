@@ -209,6 +209,12 @@ should note:
   `to_stop_id` column, the first such row adds one `MissingColumns` warning for the file.
   Earlier versions skipped these rows with only a log line.
 
+## calendar.txt and upgrading
+
+- A weekday flag other than `0` or `1` causes the calendar row to be skipped
+  with a `CalendarInvalidWeekday` warning. Trips on that service ID are also
+  skipped unless `calendar_dates.txt` supplies service dates for it.
+
 ## frequencies.txt and upgrading
 
 - An `exact_times` value that is not empty, `0`, or `1` now adds a
