@@ -457,12 +457,20 @@ func createPartition(stopTimes []StopTime, updates []gtfs.StopTimeUpdate) partit
 		firstUpdatedStopTimeIndex = fallbackIndex
 	}
 
-	// No reliable identity match means the incoming updates represent
-	// a new schedule segment. Preserve the existing rewrite behavior.
+	// A feed can publish just the next few stops. When the new window
+	// starts beyond every known sequence, those visits have moved into
+	// history even though the windows have no stop in common.
 	if firstUpdatedStopTimeIndex == -1 {
-		return partition{
-			new: validUpdates,
+		first := validUpdates[0].StopSequence
+		if first != nil {
+			for _, stop := range stopTimes {
+				if stop.StopSequence == nil || *stop.StopSequence >= *first {
+					return partition{new: validUpdates}
+				}
+			}
+			return partition{past: stopTimes, new: validUpdates}
 		}
+		return partition{new: validUpdates}
 	}
 
 	p := partition{
