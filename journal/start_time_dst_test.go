@@ -39,3 +39,17 @@ func TestJournalStartTimeAcrossClockChange(t *testing.T) {
 		})
 	}
 }
+
+func TestJournalDuplicatedTripWithOneDigitStartHour(t *testing.T) {
+	trip := &gtfs.Trip{
+		ID: gtfs.TripID{ID: "base", ScheduleRelationship: gtfsrt.TripDescriptor_DUPLICATED},
+		TripProperties: &gtfsrt.TripUpdate_TripProperties{
+			TripId: ptr("copy"), StartDate: ptr("20261226"), StartTime: ptr("8:05:00"),
+		},
+	}
+	_, id, start := journalTripIdentity(trip, time.Date(2026, time.December, 26, 0, 0, 0, 0, time.UTC))
+	want := time.Date(2026, time.December, 26, 8, 5, 0, 0, time.UTC)
+	if id != "copy" || !start.Equal(want) {
+		t.Errorf("got trip %q starting %s, want %q starting %s", id, start, "copy", want)
+	}
+}

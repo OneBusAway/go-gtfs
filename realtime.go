@@ -1089,7 +1089,7 @@ func preferWheelchairAccessibility(preferred, fallback *WheelchairAccessible) *W
 	return preferred
 }
 
-var startTimeRegex *regexp.Regexp = regexp.MustCompile(`^([0-9]{2}):([0-9]{2}):([0-9]{2})$`)
+var startTimeRegex *regexp.Regexp = regexp.MustCompile(`^([0-9]{1,2}):([0-9]{2}):([0-9]{2})$`)
 
 func parseOptionalTripDescriptor(tripDesc *gtfsrt.TripDescriptor, opts *ParseRealtimeOptions) *TripID {
 	if tripDesc == nil {
@@ -1117,7 +1117,7 @@ func parseTripDescriptor(tripDesc *gtfsrt.TripDescriptor, opts *ParseRealtimeOpt
 	return id
 }
 
-// parseStartTime parses a start time of the form HH:MM:SS into a Duration.
+// parseStartTime parses a start time of the form HH:MM:SS or H:MM:SS into a Duration.
 //
 // It does not handle daylight saving time currently.
 func parseStartTime(startTime *string) (bool, time.Duration) {

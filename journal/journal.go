@@ -138,7 +138,7 @@ func journalTripIdentity(update *gtfs.Trip, feedTime time.Time) (uid, id string,
 		hours, remainder, _ := strings.Cut(properties.GetStartTime(), ":")
 		h, hourErr := strconv.Atoi(hours)
 		minutesSeconds, timeErr := time.Parse("04:05", remainder)
-		if dateErr == nil && len(hours) == 2 && hourErr == nil && h >= 0 && timeErr == nil {
+		if dateErr == nil && (len(hours) == 1 || len(hours) == 2) && hourErr == nil && h >= 0 && timeErr == nil {
 			offset := time.Duration(h)*time.Hour + time.Duration(minutesSeconds.Minute())*time.Minute +
 				time.Duration(minutesSeconds.Second())*time.Second
 			uid := "duplicate:" + properties.GetStartDate() + "/" + properties.GetStartTime() + "/" + runID
