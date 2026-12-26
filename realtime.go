@@ -3,10 +3,10 @@ package gtfs
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/OneBusAway/go-gtfs/extensions"
@@ -21,6 +21,10 @@ type Realtime struct {
 	// FeedVersion is the optional version of the associated GTFS Schedule feed.
 	FeedVersion *string
 
+	// Incrementality is the optional feed header mode. A nil value uses the
+	// protocol default, FULL_DATASET. Parsing does not apply patches.
+	Incrementality *gtfsrt.FeedHeader_Incrementality
+
 	// Shapes contains added shape payloads in feed order.
 	Shapes []*gtfsrt.Shape
 
@@ -31,10 +35,18 @@ type Realtime struct {
 
 	Vehicles []Vehicle
 
+	// TripModifications holds detour messages and the entity IDs used to refer to them.
+	TripModifications []RealtimeTripModification
+
 	Alerts []Alert
 
 	// Stops contains dynamically added stop payloads in feed order.
 	Stops []*gtfsrt.Stop
+
+	// PayloadlessDeletions contains IDs of entities with is_deleted set and
+	// no supported payload, in feed order. A consumer can use an ID to
+	// remove an entity without guessing which payload it carried.
+	PayloadlessDeletions []string
 
 	// StopEntities includes feed metadata alongside the same payloads as Stops.
 	StopEntities []RealtimeStopEntity
@@ -52,6 +64,12 @@ type RealtimeStopEntity struct {
 	EntityID  string
 	IsDeleted bool
 	Stop      *gtfsrt.Stop
+}
+
+// RealtimeTripModification is a detour payload and its feed entity ID.
+type RealtimeTripModification struct {
+	EntityID     string
+	Modification *gtfsrt.TripModifications
 }
 
 type Trip struct {
@@ -88,6 +106,12 @@ func (trip *Trip) GetVehicle() Vehicle {
 
 type TripScheduleRelationship = gtfsrt.TripDescriptor_ScheduleRelationship
 
+// ModifiedTripSelector identifies an affected trip in a realtime detour.
+type ModifiedTripSelector struct {
+	ModificationsID string
+	AffectedTripID  string
+}
+
 type TripID struct {
 	ID          string
 	RouteID     string
@@ -100,6 +124,10 @@ type TripID struct {
 	StartDate    time.Time
 
 	ScheduleRelationship TripScheduleRelationship
+
+	// ModifiedTrip identifies a trip when the descriptor uses a detour
+	// selector in place of trip_id and its other usual identity fields.
+	ModifiedTrip ModifiedTripSelector
 }
 
 // Define ordering on trip ids for test consistency
@@ -125,7 +153,13 @@ func (t1 TripID) Less(t2 TripID) bool {
 	if t1.HasStartDate && !t1.StartDate.Equal(t2.StartDate) {
 		return t1.StartDate.Before(t2.StartDate)
 	}
-	return t1.ScheduleRelationship < t2.ScheduleRelationship
+	if t1.ScheduleRelationship != t2.ScheduleRelationship {
+		return t1.ScheduleRelationship < t2.ScheduleRelationship
+	}
+	if t1.ModifiedTrip.ModificationsID != t2.ModifiedTrip.ModificationsID {
+		return t1.ModifiedTrip.ModificationsID < t2.ModifiedTrip.ModificationsID
+	}
+	return t1.ModifiedTrip.AffectedTripID < t2.ModifiedTrip.AffectedTripID
 }
 
 type StopTimeUpdateScheduleRelationship = gtfsrt.TripUpdate_StopTimeUpdate_ScheduleRelationship
@@ -295,6 +329,25 @@ type Alert struct {
 	TTSDescription []AlertText
 }
 
+// ActiveAt reports whether the alert applies at the given time. An empty set of active
+// periods applies at all times. A specified start is inclusive and a
+// specified end is exclusive. Deleted alerts are inactive.
+func (alert Alert) ActiveAt(at time.Time) bool {
+	if alert.IsDeleted {
+		return false
+	}
+	if len(alert.ActivePeriods) == 0 {
+		return true
+	}
+	for _, period := range alert.ActivePeriods {
+		if (period.StartsAt == nil || !at.Before(*period.StartsAt)) &&
+			(period.EndsAt == nil || at.Before(*period.EndsAt)) {
+			return true
+		}
+	}
+	return false
+}
+
 type AlertCause = gtfsrt.Alert_Cause
 
 const (
@@ -353,6 +406,32 @@ type AlertImage struct {
 type AlertText struct {
 	Text     string
 	Language string
+}
+
+// SelectAlertText selects the first case-insensitive language match, using
+// preferences in order. Pass the feed's default language last if known.
+// If none match, an untagged translation takes priority over the first
+// available translation. An empty list has no result.
+func SelectAlertText(texts []AlertText, preferences ...string) (AlertText, bool) {
+	for _, preference := range preferences {
+		if preference == "" {
+			continue
+		}
+		for _, text := range texts {
+			if strings.EqualFold(preference, text.Language) {
+				return text, true
+			}
+		}
+	}
+	for _, text := range texts {
+		if text.Language == "" {
+			return text, true
+		}
+	}
+	if len(texts) == 0 {
+		return AlertText{}, false
+	}
+	return texts[0], true
 }
 
 type ParseRealtimeOptions struct {
@@ -593,13 +672,15 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	if err := proto.Unmarshal(content, feedMessage); err != nil {
 		return nil, fmt.Errorf("failed to parse input as a GTFS Realtime message: %w", err)
 	}
-	result := Realtime{FeedVersion: feedMessage.GetHeader().FeedVersion}
-	if timestamp := convertOptionalTimestamp(feedMessage.GetHeader().Timestamp, opts.timezoneOrUTC()); timestamp != nil {
+	header := feedMessage.GetHeader()
+	result := Realtime{FeedVersion: header.FeedVersion, Incrementality: header.Incrementality}
+	if timestamp := convertOptionalTimestamp(header.Timestamp, opts.timezoneOrUTC()); timestamp != nil {
 		result.CreatedAt = *timestamp
 	}
 
-	shouldSkip := make([]bool, len(feedMessage.GetEntity()))
-	for i, entity := range feedMessage.Entity {
+	entities, entityIndexes := splitEntities(feedMessage.GetEntity())
+	shouldSkip := make([]bool, len(entities))
+	for i, entity := range entities {
 		if tripUpdate := entity.GetTripUpdate(); tripUpdate != nil {
 			r := opts.Extension.UpdateTrip(tripUpdate, feedMessage.GetHeader().GetTimestamp())
 			shouldSkip[i] = r.ShouldSkip
@@ -613,8 +694,8 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 	}
 
-	duplicateRuns := indexDuplicateRuns(feedMessage.Entity, shouldSkip, opts)
-	routes := scheduledTripRoutes(feedMessage.Entity, shouldSkip, opts)
+	duplicateRuns := indexDuplicateRuns(entities, shouldSkip, opts)
+	routes := scheduledTripRoutes(entities, shouldSkip, opts)
 	tripsById := map[realtimeTripKey]*Trip{}
 	vehiclesByID := map[VehicleID]*Vehicle{}
 	tripIDToVehicleID := map[realtimeTripKey]VehicleID{}
@@ -626,7 +707,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	// kept as pointers and linked to their trip through tripIDToVehicleWithNoID.
 	vehiclesWithNoID := []*Vehicle{}
 	tripIDToVehicleWithNoID := map[realtimeTripKey]*Vehicle{}
-	for i, entity := range feedMessage.Entity {
+	for i, entity := range entities {
 		if shouldSkip[i] {
 			continue
 		}
@@ -636,10 +717,17 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		var alertTrips []Trip
 		var ok bool
 
+		if modification := entity.GetTripModifications(); modification != nil {
+			result.TripModifications = append(result.TripModifications, RealtimeTripModification{
+				EntityID:     entity.GetId(),
+				Modification: modification,
+			})
+			continue
+		}
 		if tripUpdate := entity.TripUpdate; tripUpdate != nil {
 			trip, vehicle, ok = parseTripUpdate(tripUpdate, opts)
 			if trip != nil {
-				trip.EntityIndex = i
+				trip.EntityIndex = entityIndexes[i]
 			}
 		} else if vehiclePosition := entity.Vehicle; vehiclePosition != nil {
 			trip, vehicle = parseVehicle(vehiclePosition, opts)
@@ -653,6 +741,10 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			result.StopEntities = append(result.StopEntities, RealtimeStopEntity{EntityID: entity.GetId(), IsDeleted: entity.GetIsDeleted(), Stop: payload})
 			continue
 		} else {
+			if entity.GetIsDeleted() && entity.GetId() != "" &&
+				entity.GetShape() == nil && entity.GetTripModifications() == nil {
+				result.PayloadlessDeletions = append(result.PayloadlessDeletions, entity.GetId())
+			}
 			continue
 		}
 
@@ -775,6 +867,46 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		result.Vehicles = append(result.Vehicles, *vehicle)
 	}
 	return &result, nil
+}
+
+// splitEntities gives each part of a combined entity its own entity, since some
+// feeds put for example a trip update and a vehicle position in the same one.
+// It also returns the index in the feed of the entity each one came from.
+func splitEntities(entities []*gtfsrt.FeedEntity) ([]*gtfsrt.FeedEntity, []int) {
+	split := make([]*gtfsrt.FeedEntity, 0, len(entities))
+	indexes := make([]int, 0, len(entities))
+	for i, e := range entities {
+		var parts []*gtfsrt.FeedEntity
+		if e.TripUpdate != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{TripUpdate: e.TripUpdate})
+		}
+		if e.Vehicle != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{Vehicle: e.Vehicle})
+		}
+		if e.Alert != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{Alert: e.Alert})
+		}
+		if e.Shape != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{Shape: e.Shape})
+		}
+		if e.Stop != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{Stop: e.Stop})
+		}
+		if e.TripModifications != nil {
+			parts = append(parts, &gtfsrt.FeedEntity{TripModifications: e.TripModifications})
+		}
+		if len(parts) < 2 {
+			split = append(split, e)
+			indexes = append(indexes, i)
+			continue
+		}
+		for _, part := range parts {
+			part.Id, part.IsDeleted = e.Id, e.IsDeleted
+			split = append(split, part)
+			indexes = append(indexes, i)
+		}
+	}
+	return split, indexes
 }
 
 func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) (*Trip, *Vehicle, bool) {
@@ -943,6 +1075,12 @@ func parseTripDescriptor(tripDesc *gtfsrt.TripDescriptor, opts *ParseRealtimeOpt
 		DirectionID:          parseDirectionID_GTFSRealtime(tripDesc.DirectionId),
 		ScheduleRelationship: tripDesc.GetScheduleRelationship(),
 	}
+	if modified := tripDesc.GetModifiedTrip(); modified != nil {
+		id.ModifiedTrip = ModifiedTripSelector{
+			ModificationsID: modified.GetModificationsId(),
+			AffectedTripID:  modified.GetAffectedTripId(),
+		}
+	}
 	id.HasStartTime, id.StartTime = parseStartTime(tripDesc.StartTime)
 	id.HasStartDate, id.StartDate = parseStartDate(tripDesc.StartDate, opts.timezoneOrUTC())
 	return id
@@ -1023,7 +1161,15 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 		// In such cases, we can inform the route in one or both directions.
 		// Such cases are not handled by the GTFS-realtime spec, but occur in some feeds such
 		// as the MTA bus alerts feed. See: https://groups.google.com/g/mtadeveloperresources/c/pn_EupBj1nY
-		if tripIDOrNil != nil && !tripIDUniquelyIdentifiesTrip(tripIDOrNil) && tripIDOrNil.RouteID != "" {
+		selectorRoute := entity.RouteId
+		selectorDirection := parseDirectionID_GTFSRealtime(entity.DirectionId)
+		if tripIDOrNil != nil && !tripIDUniquelyIdentifiesTrip(tripIDOrNil) && tripIDOrNil.RouteID != "" &&
+			entity.RouteId == nil && (entity.AgencyId != nil || entity.StopId != nil || entity.RouteType != nil || entity.DirectionId != nil) {
+			selectorRoute = &tripIDOrNil.RouteID
+			if entity.DirectionId == nil {
+				selectorDirection = tripIDOrNil.DirectionID
+			}
+		} else if tripIDOrNil != nil && !tripIDUniquelyIdentifiesTrip(tripIDOrNil) && tripIDOrNil.RouteID != "" {
 			if _, ok := informedRoutesFromTripIDs[tripIDOrNil.RouteID]; !ok {
 				informedRouteOrder = append(informedRouteOrder, tripIDOrNil.RouteID)
 				informedRoutesFromTripIDs[tripIDOrNil.RouteID] = map[DirectionID]bool{}
@@ -1043,9 +1189,9 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 
 		informedEntity := AlertInformedEntity{
 			AgencyID:    entity.AgencyId,
-			RouteID:     entity.RouteId,
+			RouteID:     selectorRoute,
 			RouteType:   parseRouteType_GTFSRealtime(entity.RouteType),
-			DirectionID: parseDirectionID_GTFSRealtime(entity.DirectionId),
+			DirectionID: selectorDirection,
 			TripID:      tripIDOrNil,
 			StopID:      entity.StopId,
 		}
@@ -1141,7 +1287,8 @@ func buildAlertText(ts *gtfsrt.TranslatedString) []AlertText {
 }
 
 func convertOptionalTimestamp(in *uint64, timezone *time.Location) *time.Time {
-	if in == nil || *in > math.MaxInt64 {
+	const lastSecondOfYear9999 = 253402300799 // 9999-12-31T23:59:59Z
+	if in == nil || *in > lastSecondOfYear9999 {
 		return nil
 	}
 	out := time.Unix(int64(*in), 0).In(timezone)
@@ -1156,5 +1303,7 @@ func alertInformedEntityInformsAtLeastOneEntity(alertInformedEntity AlertInforme
 
 func tripIDUniquelyIdentifiesTrip(tripID *TripID) bool {
 	return tripID != nil &&
-		(tripID.ID != "" || (tripID.RouteID != "" && tripID.DirectionID != DirectionID_Unspecified && tripID.HasStartTime && tripID.HasStartDate))
+		(tripID.ID != "" ||
+			(tripID.ModifiedTrip.ModificationsID != "" && tripID.ModifiedTrip.AffectedTripID != "") ||
+			(tripID.RouteID != "" && tripID.DirectionID != DirectionID_Unspecified && tripID.HasStartTime && tripID.HasStartDate))
 }
