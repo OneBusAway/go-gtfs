@@ -212,6 +212,15 @@ func (w LocationInvalidGeometry) Error() string {
 	return fmt.Sprintf("location %q has invalid geometry: %s", w.LocationID, w.Reason)
 }
 
+// LocationDuplicateID reports a Feature whose location ID was already used.
+type LocationDuplicateID struct {
+	LocationID string
+}
+
+func (w LocationDuplicateID) Error() string {
+	return fmt.Sprintf("location %q has a duplicate id; feature ignored", w.LocationID)
+}
+
 // LocationsFileInvalid is raised when locations.geojson as a whole cannot be
 // used (malformed JSON, or not a FeatureCollection). The file is ignored.
 type LocationsFileInvalid struct {
