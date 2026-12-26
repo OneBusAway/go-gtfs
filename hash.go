@@ -46,6 +46,8 @@ func (h *hasher) trip(t *Trip) {
 	h.number(t.ID.StartTime)
 	h.number(int64(len(t.StopTimeUpdates)))
 	h.number(t.ID.ScheduleRelationship)
+	h.string(t.ID.ModifiedTrip.ModificationsID)
+	h.string(t.ID.ModifiedTrip.AffectedTripID)
 	hashNumberPtr(h, t.Delay)
 	h.timePtr(t.Timestamp)
 	for i := range t.StopTimeUpdates {
