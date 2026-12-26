@@ -959,6 +959,9 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 			return nil, fmt.Errorf("failed to read %q: %w", table.File, err)
 		}
 		w := table.Action(file)
+		if columns := file.UsedDuplicateColumns(); len(columns) > 0 {
+			w = append(w, warnings.NewHeaderWarning(file, warnings.DuplicateColumns{Columns: columns}))
+		}
 		if err := file.Close(); err != nil {
 			if table.Discard == nil {
 				return nil, fmt.Errorf("failed to read %q: %w", table.File, err)
