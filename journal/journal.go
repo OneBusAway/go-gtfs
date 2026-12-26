@@ -148,6 +148,13 @@ func journalTripIdentity(update *gtfs.Trip, feedTime time.Time) (uid, id string,
 
 	start = serviceStartTime(update.ID.StartDate, update.ID.StartTime)
 	id = update.ID.ID
+	if id == "" && update.ID.RouteID != "" && update.ID.DirectionID != gtfs.DirectionID_Unspecified &&
+		update.ID.HasStartDate && update.ID.HasStartTime {
+		// Include the service date and offset separately: 25:00 and the
+		// following day's 01:00 can represent different scheduled runs.
+		return fmt.Sprintf("route:%s/%d/%d/%s", update.ID.StartDate.Format("20060102"),
+			update.ID.StartTime, update.ID.DirectionID, update.ID.RouteID), id, start
+	}
 	// NYCT trip IDs prefix an underscore-delimited name with the six-digit
 	// scheduled start. Keep that journal format and use the entire ID for
 	// other feeds.
