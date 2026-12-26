@@ -273,6 +273,27 @@ type ScheduledTrip struct {
 	SafeDurationOffset *float64
 }
 
+// TimesAtDeparture returns arrival and departure offsets at stopIndex for a
+// run that leaves the template's first stop at firstDeparture. It reports
+// false for windowed visits, invalid indices, or an offset outside
+// the range of non-negative durations. Times use the parsed template values;
+// a zero offset represents service midnight.
+func (trip ScheduledTrip) TimesAtDeparture(stopIndex int, firstDeparture time.Duration) (arrival, departure time.Duration, ok bool) {
+	if stopIndex < 0 || stopIndex >= len(trip.StopTimes) || firstDeparture < 0 {
+		return 0, 0, false
+	}
+	first, stop := trip.StopTimes[0], trip.StopTimes[stopIndex]
+	if (stopIndex > 0 && stop.ArrivalTime < first.DepartureTime) || first.DepartureTime < 0 || stop.ArrivalTime < 0 || stop.DepartureTime < stop.ArrivalTime ||
+		(first.Flex != nil && first.Flex.StartPickupDropOffWindow != nil) || (stop.Flex != nil && stop.Flex.StartPickupDropOffWindow != nil) {
+		return 0, 0, false
+	}
+	shift := firstDeparture - first.DepartureTime
+	if shift < 0 && stop.ArrivalTime < -shift || shift > 0 && stop.DepartureTime > time.Duration(math.MaxInt64)-shift {
+		return 0, 0, false
+	}
+	return stop.ArrivalTime + shift, stop.DepartureTime + shift, true
+}
+
 // SafeTravelDuration applies this trip's GTFS-Flex duration parameters to
 // the estimated driving time. It reports false when either parameter is
 // absent or the result cannot be represented as a non-negative duration.
