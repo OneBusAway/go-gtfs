@@ -197,6 +197,16 @@ func (w StopTimeInvalidTime) Error() string {
 	return fmt.Sprintf("stop time has invalid %s %q; read as unset", w.Column, w.Value)
 }
 
+// LocationGroupDuplicateStop reports a repeated stop in the same location group.
+type LocationGroupDuplicateStop struct {
+	GroupID string
+	StopID  string
+}
+
+func (w LocationGroupDuplicateStop) Error() string {
+	return fmt.Sprintf("location group %q already includes stop %q; duplicate row ignored", w.GroupID, w.StopID)
+}
+
 // LocationGroupUnknownStop is raised when location_group_stops.txt names a
 // stop that stops.txt does not define.
 type LocationGroupUnknownStop struct {
