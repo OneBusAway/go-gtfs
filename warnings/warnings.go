@@ -298,7 +298,8 @@ func (w LocationsFileInvalid) Error() string {
 	return fmt.Sprintf("locations.geojson is invalid and was ignored: %s", w.Reason)
 }
 
-// BookingRuleInvalid is raised when a booking_rules.txt row is skipped.
+// BookingRuleInvalid is raised when a booking_rules.txt row is skipped, or when
+// a same-day rule is kept without its unusable prior notice durations.
 type BookingRuleInvalid struct {
 	BookingRuleID string
 	Reason        string
