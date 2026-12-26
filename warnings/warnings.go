@@ -65,11 +65,13 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
-type FeedInfoInvertedDates struct {
+type StopParentCycle struct {
+	StopID   string
+	ParentID string
 }
 
-func (w FeedInfoInvertedDates) Error() string {
-	return "feed_end_date is before feed_start_date; both bounds read as unset"
+func (w StopParentCycle) Error() string {
+	return fmt.Sprintf("stop %q has a cyclic parent_station link to %q; link ignored", w.StopID, w.ParentID)
 }
 
 type MissingColumns struct {
@@ -152,6 +154,14 @@ type FeedInfoInvalidDate struct {
 
 func (w FeedInfoInvalidDate) Error() string {
 	return fmt.Sprintf("feed info %s %q is not a YYYYMMDD date", w.Column, w.Value)
+}
+
+// FeedInfoInvertedDates reports a coverage end date before the start date.
+type FeedInfoInvertedDates struct {
+}
+
+func (w FeedInfoInvertedDates) Error() string {
+	return "feed_end_date is before feed_start_date; both bounds read as unset"
 }
 
 // StopTimeInvalidReference is raised when a stop_times.txt row does not
@@ -549,6 +559,15 @@ type TransferMissingStop struct {
 
 func (w TransferMissingStop) Error() string {
 	return fmt.Sprintf("transfer is missing %s", w.Column)
+}
+
+// TransferInvalidMinimumTime reports a transfer with an unusable minimum duration.
+type TransferInvalidMinimumTime struct {
+	Value string
+}
+
+func (w TransferInvalidMinimumTime) Error() string {
+	return fmt.Sprintf("min_transfer_time must be a non-negative integer, got %q", w.Value)
 }
 
 // TransferInvalidType is raised when a transfers.txt row has a transfer_type

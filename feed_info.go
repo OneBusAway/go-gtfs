@@ -20,7 +20,8 @@ type FeedInfo struct {
 	// StartDate and EndDate bound the period of complete and reliable
 	// schedule data, in the first agency's timezone. Each is midnight at the
 	// start of its day, and both days are included, so service runs through
-	// the whole of EndDate's day. Nil when not given or not a valid date.
+	// the whole of EndDate's day. A missing or invalid date is nil.
+	// Both dates are nil when EndDate is before StartDate.
 	StartDate    *time.Time
 	EndDate      *time.Time
 	Version      string

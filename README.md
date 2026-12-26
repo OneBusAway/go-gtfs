@@ -183,6 +183,10 @@ should note:
 - A row whose `transfer_type` is not empty or `0` through `5` is skipped with a
   `TransferInvalidType` warning. Earlier versions read it as `TransferType_Recommended`.
   Whitespace around the value is ignored, so ` 2` now parses as `TransferType_RequiresTime`.
+- A row with `transfer_type=2` is skipped with a `TransferInvalidMinimumTime` warning
+  if `min_transfer_time` is missing or is not a non-negative integer. For other transfer
+  types, an invalid non-empty value produces the same warning and the row is kept with
+  `MinTransferTime` unset.
 - For linked trips, `from_stop_id` and `to_stop_id` are optional, so `Transfer.From` and
   `Transfer.To` may be nil. Check them before use.
 - A linked-trip row without a known `from_trip_id` and `to_trip_id` is skipped with a

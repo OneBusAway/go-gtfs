@@ -153,6 +153,24 @@ func TestParseTransfers(t *testing.T) {
 			wantSummary: []string{"from=ST to=ST fromRoute= toRoute= fromTrip= toTrip= type=REQUIRES_TIME min=300"},
 		},
 		{
+			desc:         "forbidden transfer with malformed optional minimum time",
+			transfers:    []string{header, "S1,S2,,,,,3,abc"},
+			wantSummary:  []string{"from=S1 to=S2 fromRoute= toRoute= fromTrip= toTrip= type=NOT_POSSIBLE min=<nil>"},
+			wantWarnings: []warnings.StaticWarningKind{warnings.TransferInvalidMinimumTime{Value: "abc"}},
+		},
+		{
+			desc:         "in-seat transfer with negative optional minimum time",
+			transfers:    []string{header, "S1,S2,,,T1,T2,4,-1"},
+			wantSummary:  []string{"from=S1 to=S2 fromRoute= toRoute= fromTrip=T1 toTrip=T2 type=IN_SEAT min=<nil>"},
+			wantWarnings: []warnings.StaticWarningKind{warnings.TransferInvalidMinimumTime{Value: "-1"}},
+		},
+		{
+			desc:         "in-seat transfer not allowed with malformed optional minimum time",
+			transfers:    []string{header, "S1,S2,,,T1,T2,5,abc"},
+			wantSummary:  []string{"from=S1 to=S2 fromRoute= toRoute= fromTrip=T1 toTrip=T2 type=IN_SEAT_NOT_ALLOWED min=<nil>"},
+			wantWarnings: []warnings.StaticWarningKind{warnings.TransferInvalidMinimumTime{Value: "abc"}},
+		},
+		{
 			desc:        "transfer not possible between trips at one stop",
 			transfers:   []string{header, "S1,S1,,,T1,T2,3,"},
 			wantSummary: []string{"from=S1 to=S1 fromRoute= toRoute= fromTrip=T1 toTrip=T2 type=NOT_POSSIBLE min=<nil>"},
