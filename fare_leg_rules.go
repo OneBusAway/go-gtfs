@@ -22,6 +22,19 @@ type Timeframe struct {
 	Service   *Service
 }
 
+// Contains reports whether a fare event falls in this timeframe. Supply
+// the event in its stop or station timezone, or the agency timezone when
+// neither specifies one. The event's local date selects the service.
+func (tf Timeframe) Contains(event time.Time) bool {
+	if tf.Service == nil || !tf.Service.ActiveOn(event) {
+		return false
+	}
+	hour, minute, second := event.Clock()
+	clock := time.Duration(hour)*time.Hour + time.Duration(minute)*time.Minute +
+		time.Duration(second)*time.Second + time.Duration(event.Nanosecond())
+	return tf.StartTime <= clock && clock < tf.EndTime
+}
+
 // FareLegRule gives the fare product for a leg, from fare_leg_rules.txt.
 //
 // An unset Network, FromArea, ToArea or timeframe group has a special
