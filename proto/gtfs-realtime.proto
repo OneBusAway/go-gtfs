@@ -188,6 +188,10 @@ message TripUpdate {
     // UTC).
     optional int64 time = 2;
 
+    // Scheduled time of the event in POSIX seconds. It is optional for NEW,
+    // REPLACEMENT and DUPLICATED trips.
+    optional int64 scheduled_time = 4;
+
     // If uncertainty is omitted, it is interpreted as unknown.
     // If the prediction is unknown or too uncertain, the delay (or time) field
     // should be empty. In such case, the uncertainty field is ignored.
