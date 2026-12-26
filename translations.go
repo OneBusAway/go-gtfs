@@ -168,3 +168,22 @@ func (t *Translator) Translate(q TranslationLookup) (string, bool) {
 	s, ok := t.translations[translationKey{table: q.TableName, field: q.FieldName, language: q.Language, value: q.FieldValue}]
 	return s, ok
 }
+
+// BoardingHeadsign returns the destination displayed at a particular stop
+// time of this trip, in the requested language when available. Pass nil for
+// translator to use the source text.
+func (trip ScheduledTrip) BoardingHeadsign(stop ScheduledStopTime, translator *Translator, language string) string {
+	lookup := TranslationLookup{TableName: "trips", FieldName: "trip_headsign", Language: language, RecordId: trip.ID, FieldValue: trip.Headsign}
+	if stop.Headsign != "" {
+		lookup.TableName = "stop_times"
+		lookup.FieldName = "stop_headsign"
+		lookup.RecordSubId = strconv.Itoa(stop.StopSequence)
+		lookup.FieldValue = stop.Headsign
+	}
+	if translator != nil {
+		if text, ok := translator.Translate(lookup); ok {
+			return text
+		}
+	}
+	return lookup.FieldValue
+}
