@@ -843,6 +843,9 @@ message TripDescriptor {
     // real-time predictions.
     // NOTE: This field is still experimental, and subject to change. It may be formally adopted in the future.
     DELETED = 7;
+
+    // A new trip not present in GTFS static, with its own stop times.
+    NEW = 8;
   }
   optional ScheduleRelationship schedule_relationship = 4;
 
