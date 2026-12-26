@@ -65,14 +65,13 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
-type CalendarInvalidWeekday struct {
-	ServiceID string
-	Column    string
-	Value     string
+type StopParentCycle struct {
+	StopID   string
+	ParentID string
 }
 
-func (w CalendarInvalidWeekday) Error() string {
-	return fmt.Sprintf("calendar service %q has invalid %s flag %q; row ignored", w.ServiceID, w.Column, w.Value)
+func (w StopParentCycle) Error() string {
+	return fmt.Sprintf("stop %q has a cyclic parent_station link to %q; link ignored", w.StopID, w.ParentID)
 }
 
 type MissingColumns struct {
@@ -90,6 +89,17 @@ type AgencyMissingValues struct {
 
 func (w AgencyMissingValues) Error() string {
 	return fmt.Sprintf("agency %q is missing values %s", w.AgencyID, w.Columns)
+}
+
+// CalendarInvalidWeekday reports a weekday flag outside the allowed values 0 and 1.
+type CalendarInvalidWeekday struct {
+	ServiceID string
+	Column    string
+	Value     string
+}
+
+func (w CalendarInvalidWeekday) Error() string {
+	return fmt.Sprintf("calendar service %q has invalid %s flag %q; row ignored", w.ServiceID, w.Column, w.Value)
 }
 
 // CalendarDateDuplicate is raised when a calendar_dates.txt row has the
@@ -552,6 +562,15 @@ type TransferMissingStop struct {
 
 func (w TransferMissingStop) Error() string {
 	return fmt.Sprintf("transfer is missing %s", w.Column)
+}
+
+// TransferInvalidMinimumTime reports a transfer with an unusable minimum duration.
+type TransferInvalidMinimumTime struct {
+	Value string
+}
+
+func (w TransferInvalidMinimumTime) Error() string {
+	return fmt.Sprintf("min_transfer_time must be a non-negative integer, got %q", w.Value)
 }
 
 // TransferInvalidType is raised when a transfers.txt row has a transfer_type
