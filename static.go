@@ -504,6 +504,10 @@ type LocationGroup struct {
 }
 
 type ParseStaticOptions struct {
+	// DefaultAgencyID replaces the name-derived ID for a single agency that
+	// omits agency_id. An explicit agency_id always takes precedence.
+	DefaultAgencyID string
+
 	// If true, wheelchair boarding information is inherited from parent station
 	// when unspecified for a child stop/platform, entrance, or exit.
 	InheritWheelchairBoarding bool
@@ -614,7 +618,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 		{
 			File: constants.AgencyFile,
 			Action: func(file *csv.File) (w []warnings.StaticWarning) {
-				result.Agencies, w = parseAgencies(file)
+				result.Agencies, w = parseAgencies(file, opts.DefaultAgencyID)
 				if len(result.Agencies) > 0 {
 					var err error
 					timezone, err = time.LoadLocation(result.Agencies[0].Timezone)
@@ -1110,7 +1114,7 @@ func readZipFile(zipFile *zip.File) ([]byte, error) {
 	return b, firstError(err, reader.Close())
 }
 
-func parseAgencies(csv *csv.File) ([]Agency, []warnings.StaticWarning) {
+func parseAgencies(csv *csv.File, defaultID string) ([]Agency, []warnings.StaticWarning) {
 	var w []warnings.StaticWarning
 	idColumn := csv.OptionalColumn("agency_id")
 	nameColumn := csv.RequiredColumn("agency_name")
@@ -1127,11 +1131,12 @@ func parseAgencies(csv *csv.File) ([]Agency, []warnings.StaticWarning) {
 	}
 
 	var agencies []Agency
+	var missingID bool
 	for csv.NextRow() {
 		name := nameColumn.Read()
+		id := idColumn.Read()
 		agency := Agency{
-			// TODO: support specifying the default agency ID in the GTFS static parser settings
-			Id:       idColumn.ReadOr(fmt.Sprintf("%s_id", name)),
+			Id:       cmp.Or(id, name+"_id"),
 			Name:     name,
 			Url:      urlColumn.Read(),
 			Timezone: timezoneColumn.Read(),
@@ -1149,7 +1154,11 @@ func parseAgencies(csv *csv.File) ([]Agency, []warnings.StaticWarning) {
 			}))
 			continue
 		}
+		missingID = id == ""
 		agencies = append(agencies, agency)
+	}
+	if len(agencies) == 1 && missingID && defaultID != "" {
+		agencies[0].Id = defaultID
 	}
 	return agencies, w
 }
