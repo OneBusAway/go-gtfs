@@ -99,10 +99,14 @@ func parseDirectionID_GTFSRealtime(raw *uint32) DirectionID {
 	if raw == nil {
 		return DirectionID_Unspecified
 	}
-	if *raw == 0 {
+	switch *raw {
+	case 0:
 		return DirectionID_False
+	case 1:
+		return DirectionID_True
+	default:
+		return DirectionID_Unspecified
 	}
-	return DirectionID_True
 }
 
 func (d DirectionID) String() string {
