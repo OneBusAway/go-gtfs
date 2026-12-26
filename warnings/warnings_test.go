@@ -28,6 +28,7 @@ func TestFlexWarningKindsHaveMessages(t *testing.T) {
 		{TransferTripNotOnRoute{TripColumn: "from_trip_id", TripID: "t", RouteID: "r"}, `transfer from_trip_id "t" does not run on route "r"`},
 		{TransferStopNotAllowed{Column: "from_stop_id", StopID: "s", Allowed: "a stop (location_type 0)"}, `transfer from_stop_id "s" is not a stop (location_type 0)`},
 		{TransferInvalidType{Value: "6"}, `transfer has invalid transfer_type "6"`},
+		{TransferInvalidMinimumTime{Value: "abc"}, `min_transfer_time must be a non-negative integer, got "abc"`},
 		{TransferMissingStop{Column: "from_stop_id"}, "transfer is missing from_stop_id"},
 		{StopInvalidLocationType{StopID: "s", Value: "5"}, `stop "s" has invalid location_type "5"; read as a stop`},
 		{FileUnreadable{Reason: "r"}, "file could not be fully read: r"},

@@ -65,12 +65,13 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
-type LocationDuplicateID struct {
-	LocationID string
+type StopParentCycle struct {
+	StopID   string
+	ParentID string
 }
 
-func (w LocationDuplicateID) Error() string {
-	return fmt.Sprintf("location %q has a duplicate id; feature ignored", w.LocationID)
+func (w StopParentCycle) Error() string {
+	return fmt.Sprintf("stop %q has a cyclic parent_station link to %q; link ignored", w.StopID, w.ParentID)
 }
 
 type MissingColumns struct {
@@ -209,6 +210,15 @@ type LocationInvalidGeometry struct {
 
 func (w LocationInvalidGeometry) Error() string {
 	return fmt.Sprintf("location %q has invalid geometry: %s", w.LocationID, w.Reason)
+}
+
+// LocationDuplicateID reports a Feature whose location ID was already used.
+type LocationDuplicateID struct {
+	LocationID string
+}
+
+func (w LocationDuplicateID) Error() string {
+	return fmt.Sprintf("location %q has a duplicate id; feature ignored", w.LocationID)
 }
 
 // LocationsFileInvalid is raised when locations.geojson as a whole cannot be
@@ -550,6 +560,15 @@ type TransferMissingStop struct {
 
 func (w TransferMissingStop) Error() string {
 	return fmt.Sprintf("transfer is missing %s", w.Column)
+}
+
+// TransferInvalidMinimumTime reports a transfer with an unusable minimum duration.
+type TransferInvalidMinimumTime struct {
+	Value string
+}
+
+func (w TransferInvalidMinimumTime) Error() string {
+	return fmt.Sprintf("min_transfer_time must be a non-negative integer, got %q", w.Value)
 }
 
 // TransferInvalidType is raised when a transfers.txt row has a transfer_type
