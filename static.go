@@ -2611,11 +2611,24 @@ func parseBookingRules(csv *csv.File) ([]BookingRule, []warnings.StaticWarning) 
 			}))
 			continue
 		}
+		rawDurationMin := strings.TrimSpace(durationMinColumn.Read())
+		rawDurationMax := strings.TrimSpace(durationMaxColumn.Read())
+		durationMin := parseInt32(rawDurationMin)
+		durationMax := parseInt32(rawDurationMax)
+		if bookingType == BookingType_SameDay {
+			if reason := invalidSameDayBookingNotice(rawDurationMin, rawDurationMax, durationMin, durationMax); reason != "" {
+				w = append(w, warnings.NewStaticWarning(csv, warnings.BookingRuleInvalid{
+					BookingRuleID: id,
+					Reason:        reason,
+				}))
+				continue
+			}
+		}
 		rules = append(rules, BookingRule{
 			Id:                     id,
 			Type:                   bookingType,
-			PriorNoticeDurationMin: parseInt32(durationMinColumn.Read()),
-			PriorNoticeDurationMax: parseInt32(durationMaxColumn.Read()),
+			PriorNoticeDurationMin: durationMin,
+			PriorNoticeDurationMax: durationMax,
 			PriorNoticeLastDay:     parseInt32(lastDayColumn.Read()),
 			PriorNoticeLastTime:    parseOptionalGtfsTime(lastTimeColumn.Read()),
 			PriorNoticeStartDay:    parseInt32(startDayColumn.Read()),
@@ -2630,6 +2643,22 @@ func parseBookingRules(csv *csv.File) ([]BookingRule, []warnings.StaticWarning) 
 		})
 	}
 	return rules, w
+}
+
+// invalidSameDayBookingNotice checks that the minute-based booking window
+// is usable when a duration is supplied. Missing fields remain optional in
+// the parsed representation.
+func invalidSameDayBookingNotice(rawMinimum, rawMaximum string, minimum, maximum *int32) string {
+	switch {
+	case rawMinimum != "" && (minimum == nil || *minimum < 0):
+		return "prior_notice_duration_min must be a non-negative integer when provided"
+	case rawMaximum != "" && (maximum == nil || *maximum < 0):
+		return "prior_notice_duration_max must be a non-negative integer when provided"
+	case minimum != nil && maximum != nil && *maximum < *minimum:
+		return "prior_notice_duration_max is less than prior_notice_duration_min"
+	default:
+		return ""
+	}
 }
 
 type ShapeRow struct {
