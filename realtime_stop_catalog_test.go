@@ -81,3 +81,68 @@ func TestRealtimeStopCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestRealtimeStopCatalogResolveUpdateStopIDs(t *testing.T) {
+	station := &Stop{Id: "station", Type: StopType_Station}
+	schedule := &Static{Stops: []Stop{
+		{Id: "any-platform", Parent: station},
+		{Id: "platform-1", Parent: station},
+	}}
+	catalog := NewRealtimeStopCatalog(schedule, nil)
+	visit := &ScheduledStopTime{Stop: &schedule.Stops[0], StopSequence: 1}
+	sequence := uint32(1)
+
+	for _, tc := range []struct {
+		name      string
+		update    StopTimeUpdate
+		scheduled *ScheduledStopTime
+		want      string // empty when the update must not resolve
+	}{
+		{"empty stop ID", StopTimeUpdate{StopSequence: &sequence, StopID: proto.String("")}, visit, "any-platform"},
+		{"empty assigned stop ID", StopTimeUpdate{StopSequence: &sequence, AssignedStopID: proto.String("")}, visit, "any-platform"},
+		{"both empty", StopTimeUpdate{StopSequence: &sequence, StopID: proto.String(""), AssignedStopID: proto.String("")}, visit, "any-platform"},
+		{"empty assigned stop ID with a stop ID", StopTimeUpdate{StopSequence: &sequence, StopID: proto.String("platform-1"), AssignedStopID: proto.String("")}, visit, "platform-1"},
+		{"empty stop ID with an assigned stop ID", StopTimeUpdate{StopSequence: &sequence, StopID: proto.String(""), AssignedStopID: proto.String("platform-1")}, visit, "platform-1"},
+		{"empty stop ID and no scheduled visit", StopTimeUpdate{StopSequence: &sequence, StopID: proto.String("")}, nil, ""},
+		{"empty stop ID and no sequence", StopTimeUpdate{StopID: proto.String("")}, visit, ""},
+		{"stop ID of another platform", StopTimeUpdate{StopSequence: &sequence, StopID: proto.String("platform-1")}, visit, "platform-1"},
+		{"unknown stop ID", StopTimeUpdate{StopSequence: &sequence, StopID: proto.String("unknown")}, visit, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := catalog.ResolveUpdate(tc.update, tc.scheduled)
+			if ok != (tc.want != "") {
+				t.Fatalf("resolved = %v (%+v), want stop %q", ok, got, tc.want)
+			}
+			if ok && (got.Scheduled == nil || got.Scheduled.Id != tc.want) {
+				t.Errorf("stop = %+v, want %q", got.Scheduled, tc.want)
+			}
+		})
+	}
+}
+
+func TestRealtimeStopCatalogNilFeeds(t *testing.T) {
+	schedule := &Static{Stops: []Stop{{Id: "scheduled"}}}
+	snapshot := &Realtime{StopEntities: []RealtimeStopEntity{
+		{EntityID: "entity", Stop: &gtfsrt.Stop{StopId: proto.String("dynamic")}},
+	}}
+	for _, tc := range []struct {
+		name               string
+		schedule           *Static
+		snapshot           *Realtime
+		scheduled, dynamic bool
+	}{
+		{"both nil", nil, nil, false, false},
+		{"nil schedule", nil, snapshot, false, true},
+		{"nil snapshot", schedule, nil, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			catalog := NewRealtimeStopCatalog(tc.schedule, tc.snapshot)
+			if _, ok := catalog.Lookup("scheduled"); ok != tc.scheduled {
+				t.Errorf("scheduled stop found = %v, want %v", ok, tc.scheduled)
+			}
+			if _, ok := catalog.Lookup("dynamic"); ok != tc.dynamic {
+				t.Errorf("dynamic stop found = %v, want %v", ok, tc.dynamic)
+			}
+		})
+	}
+}

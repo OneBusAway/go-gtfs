@@ -63,16 +63,23 @@ func (catalog *RealtimeStopCatalog) Lookup(stopID string) (StopReference, bool) 
 }
 
 // ResolveUpdate finds the stop served by an update. If the update supplies
-// only a sequence, pass the matching scheduled stop time. An assigned
-// platform must name a scheduled stop and carry a sequence. Unknown or
-// conflicting stop references do not fall back to the original stop.
+// only a sequence, pass the matching scheduled stop time. An empty stop ID
+// counts as missing. An assigned platform must name a scheduled stop and
+// carry a sequence, and a stop ID sent with it must be the same.
+//
+// A stop ID that differs from the scheduled visit's is not a conflict: the
+// update's stop is returned. MBTA, for example, reports the platform a train
+// will use this way, and a detour can serve a different stop. An unknown stop
+// ID does not fall back to the scheduled stop. A scheduled visit whose
+// sequence differs from the update's is a conflict and resolves to nothing.
 func (catalog *RealtimeStopCatalog) ResolveUpdate(update StopTimeUpdate, scheduled *ScheduledStopTime) (StopReference, bool) {
 	if scheduled != nil && update.StopSequence != nil && int64(scheduled.StopSequence) != int64(*update.StopSequence) {
 		return StopReference{}, false
 	}
-	if update.AssignedStopID != nil {
+	hasStopID := update.StopID != nil && *update.StopID != ""
+	if update.AssignedStopID != nil && *update.AssignedStopID != "" {
 		assigned := *update.AssignedStopID
-		if update.StopSequence == nil || (update.StopID != nil && *update.StopID != assigned) {
+		if update.StopSequence == nil || (hasStopID && *update.StopID != assigned) {
 			return StopReference{}, false
 		}
 		if stop, ok := catalog.Lookup(assigned); ok && stop.Scheduled != nil {
@@ -80,7 +87,7 @@ func (catalog *RealtimeStopCatalog) ResolveUpdate(update StopTimeUpdate, schedul
 		}
 		return StopReference{}, false
 	}
-	if update.StopID != nil {
+	if hasStopID {
 		return catalog.Lookup(*update.StopID)
 	}
 	if scheduled == nil || scheduled.Stop == nil || update.StopSequence == nil {
