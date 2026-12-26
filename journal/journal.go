@@ -69,6 +69,10 @@ type GtfsrtSource interface {
 	Next() *gtfs.Realtime
 }
 
+type vehicleAssignmentSource interface {
+	VehiclePresenceIndicatesAssignment() bool
+}
+
 type DirectoryGtfsrtSource struct {
 	opts      gtfs.ParseRealtimeOptions
 	baseDir   string
@@ -101,6 +105,13 @@ func NewDirectoryGtfsrtSourceWithOptions(baseDir string, opts gtfs.ParseRealtime
 	source.startLen = len(source.fileNames)
 	sort.Strings(source.fileNames)
 	return source, nil
+}
+
+// VehiclePresenceIndicatesAssignment reports whether the configured extension
+// uses the presence of a VehicleDescriptor to indicate trip assignment.
+func (s *DirectoryGtfsrtSource) VehiclePresenceIndicatesAssignment() bool {
+	extension, ok := s.opts.Extension.(vehicleAssignmentSource)
+	return ok && extension.VehiclePresenceIndicatesAssignment()
 }
 
 func (s *DirectoryGtfsrtSource) Next() *gtfs.Realtime {
@@ -168,9 +179,15 @@ func journalTripIdentity(update *gtfs.Trip, feedTime time.Time) (uid, id string,
 	return fmt.Sprintf("%d:%s", start.Unix(), id), id, start
 }
 
+// BuildJournal records trips observed in the given period. Sources that use
+// vehicle presence as an assignment signal can implement
+// VehiclePresenceIndicatesAssignment() bool to preserve earlier assigned
+// predictions when a later snapshot contains an unassigned trip update.
 func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
 	trips := map[string]*Trip{}
 	activeTrips := map[string]bool{}
+	assignmentSource, ok := source.(vehicleAssignmentSource)
+	usesAssignment := ok && assignmentSource.VehiclePresenceIndicatesAssignment()
 	var newestSnapshot time.Time
 	for feedMessage := source.Next(); feedMessage != nil; feedMessage = source.Next() {
 		feedMessage := feedMessage
@@ -190,7 +207,9 @@ func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
 			}
 			tripUID, _, _ := journalTripIdentity(&tripUpdate, createdAt)
 			if existingTrip, ok := trips[tripUID]; ok {
-				existingTrip.update(&tripUpdate, createdAt)
+				if !usesAssignment || !existingTrip.IsAssigned || tripUpdate.Vehicle != nil {
+					existingTrip.update(&tripUpdate, createdAt)
+				}
 			} else {
 				trip := Trip{
 					// One rewrite+change is expected at the start
@@ -231,12 +250,6 @@ func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
 }
 
 func (trip *Trip) update(tripUpdate *gtfs.Trip, feedCreatedAt time.Time) {
-	if trip.IsAssigned && tripUpdate.Vehicle == nil {
-		// TODO: this seems to happen a lot, would be nice to figure out what's happening.
-		// log.Printf("skipping unassigned update for assigned trip %s\n", trip.TripUID)
-		return
-	}
-
 	stopTimeUpdates := tripUpdate.StopTimeUpdates
 
 	vehicle := tripUpdate.GetVehicle()
@@ -244,7 +257,9 @@ func (trip *Trip) update(tripUpdate *gtfs.Trip, feedCreatedAt time.Time) {
 	trip.TripUID, trip.TripID, trip.StartTime = journalTripIdentity(tripUpdate, feedCreatedAt)
 	trip.RouteID = tripUpdate.ID.RouteID
 	trip.DirectionID = tripUpdate.ID.DirectionID
-	trip.VehicleID = vehicle.GetID().ID
+	if id := vehicle.GetID().ID; id != "" {
+		trip.VehicleID = id
+	}
 	trip.IsAssigned = trip.IsAssigned || tripUpdate.Vehicle != nil
 
 	trip.LastObserved = feedCreatedAt

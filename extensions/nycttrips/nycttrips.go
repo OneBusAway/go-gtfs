@@ -39,6 +39,12 @@ type extension struct {
 	extensions.NoExtensionImpl
 }
 
+// VehiclePresenceIndicatesAssignment describes how NYCT assignment is exposed
+// after parsing its trip descriptors.
+func (e extension) VehiclePresenceIndicatesAssignment() bool {
+	return true
+}
+
 func (e extension) UpdateTrip(trip *gtfsrt.TripUpdate, feedCreatedAt uint64) extensions.UpdateTripResult {
 	if !e.opts.PreserveMTrainPlatformsInBushwick {
 		fixMTrainPlatformsInBushwick(trip)
