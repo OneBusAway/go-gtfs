@@ -2677,6 +2677,9 @@ type TripUpdate_StopTimeEvent struct {
 	// In Unix time (i.e., number of seconds since January 1st 1970 00:00:00
 	// UTC).
 	Time *int64 `protobuf:"varint,2,opt,name=time" json:"time,omitempty"`
+	// Scheduled time of the event in POSIX seconds. It is optional for NEW,
+	// REPLACEMENT and DUPLICATED trips.
+	ScheduledTime *int64 `protobuf:"varint,4,opt,name=scheduled_time,json=scheduledTime" json:"scheduled_time,omitempty"`
 	// If uncertainty is omitted, it is interpreted as unknown.
 	// If the prediction is unknown or too uncertain, the delay (or time) field
 	// should be empty. In such case, the uncertainty field is ignored.
@@ -2727,6 +2730,13 @@ func (x *TripUpdate_StopTimeEvent) GetDelay() int32 {
 func (x *TripUpdate_StopTimeEvent) GetTime() int64 {
 	if x != nil && x.Time != nil {
 		return *x.Time
+	}
+	return 0
+}
+
+func (x *TripUpdate_StopTimeEvent) GetScheduledTime() int64 {
+	if x != nil && x.ScheduledTime != nil {
+		return *x.ScheduledTime
 	}
 	return 0
 }
@@ -3483,8 +3493,7 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\x05alert\x18\x05 \x01(\v2\x17.transit_realtime.AlertR\x05alert\x12-\n" +
 	"\x05shape\x18\x06 \x01(\v2\x17.transit_realtime.ShapeR\x05shape\x12*\n" +
 	"\x04stop\x18\a \x01(\v2\x16.transit_realtime.StopR\x04stop\x12R\n" +
-	"\x12trip_modifications\x18\b \x01(\v2#.transit_realtime.TripModificationsR\x11tripModifications*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xed\n" +
-	"\n" +
+	"\x12trip_modifications\x18\b \x01(\v2#.transit_realtime.TripModificationsR\x11tripModifications*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\x95\v\n" +
 	"\n" +
 	"TripUpdate\x124\n" +
 	"\x04trip\x18\x01 \x02(\v2 .transit_realtime.TripDescriptorR\x04trip\x12=\n" +
@@ -3492,10 +3501,11 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\x10stop_time_update\x18\x02 \x03(\v2+.transit_realtime.TripUpdate.StopTimeUpdateR\x0estopTimeUpdate\x12\x1c\n" +
 	"\ttimestamp\x18\x04 \x01(\x04R\ttimestamp\x12\x14\n" +
 	"\x05delay\x18\x05 \x01(\x05R\x05delay\x12T\n" +
-	"\x0ftrip_properties\x18\x06 \x01(\v2+.transit_realtime.TripUpdate.TripPropertiesR\x0etripProperties\x1ak\n" +
+	"\x0ftrip_properties\x18\x06 \x01(\v2+.transit_realtime.TripUpdate.TripPropertiesR\x0etripProperties\x1a\x92\x01\n" +
 	"\rStopTimeEvent\x12\x14\n" +
 	"\x05delay\x18\x01 \x01(\x05R\x05delay\x12\x12\n" +
-	"\x04time\x18\x02 \x01(\x03R\x04time\x12 \n" +
+	"\x04time\x18\x02 \x01(\x03R\x04time\x12%\n" +
+	"\x0escheduled_time\x18\x04 \x01(\x03R\rscheduledTime\x12 \n" +
 	"\vuncertainty\x18\x03 \x01(\x05R\vuncertainty*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\x1a\xf6\x05\n" +
 	"\x0eStopTimeUpdate\x12#\n" +
 	"\rstop_sequence\x18\x01 \x01(\rR\fstopSequence\x12\x17\n" +
