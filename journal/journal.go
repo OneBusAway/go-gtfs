@@ -170,10 +170,16 @@ func serviceStartTime(date time.Time, offset time.Duration) time.Time {
 func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
 	trips := map[string]*Trip{}
 	activeTrips := map[string]bool{}
-	i := 0
+	var newestSnapshot time.Time
 	for feedMessage := source.Next(); feedMessage != nil; feedMessage = source.Next() {
 		feedMessage := feedMessage
 		createdAt := feedMessage.CreatedAt
+		if !createdAt.IsZero() {
+			if createdAt.Before(newestSnapshot) {
+				continue
+			}
+			newestSnapshot = createdAt
+		}
 		newActiveTrips := map[string]bool{}
 		for _, tripUpdate := range feedMessage.Trips {
 			switch tripUpdate.ID.ScheduleRelationship {
@@ -202,7 +208,6 @@ func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
 			trips[tripUID].markPast(createdAt)
 		}
 		activeTrips = newActiveTrips
-		i++
 	}
 	var tripIDs []string
 	for tripID, trip := range trips {
