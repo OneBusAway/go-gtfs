@@ -65,13 +65,13 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
-type LocationGroupDuplicateStop struct {
-	GroupID string
-	StopID  string
+type StopParentCycle struct {
+	StopID   string
+	ParentID string
 }
 
-func (w LocationGroupDuplicateStop) Error() string {
-	return fmt.Sprintf("location group %q already includes stop %q; duplicate row ignored", w.GroupID, w.StopID)
+func (w StopParentCycle) Error() string {
+	return fmt.Sprintf("stop %q has a cyclic parent_station link to %q; link ignored", w.StopID, w.ParentID)
 }
 
 type MissingColumns struct {
@@ -187,6 +187,16 @@ type StopTimeInvalidTime struct {
 
 func (w StopTimeInvalidTime) Error() string {
 	return fmt.Sprintf("stop time has invalid %s %q; read as unset", w.Column, w.Value)
+}
+
+// LocationGroupDuplicateStop reports a repeated stop in the same location group.
+type LocationGroupDuplicateStop struct {
+	GroupID string
+	StopID  string
+}
+
+func (w LocationGroupDuplicateStop) Error() string {
+	return fmt.Sprintf("location group %q already includes stop %q; duplicate row ignored", w.GroupID, w.StopID)
 }
 
 // LocationGroupUnknownStop is raised when location_group_stops.txt names a
@@ -551,6 +561,15 @@ type TransferMissingStop struct {
 
 func (w TransferMissingStop) Error() string {
 	return fmt.Sprintf("transfer is missing %s", w.Column)
+}
+
+// TransferInvalidMinimumTime reports a transfer with an unusable minimum duration.
+type TransferInvalidMinimumTime struct {
+	Value string
+}
+
+func (w TransferInvalidMinimumTime) Error() string {
+	return fmt.Sprintf("min_transfer_time must be a non-negative integer, got %q", w.Value)
 }
 
 // TransferInvalidType is raised when a transfers.txt row has a transfer_type
