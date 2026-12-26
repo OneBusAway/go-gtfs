@@ -2164,8 +2164,8 @@ func newStopTimeReader(f *csv.File, refs stopTimeReferences) (*stopTimeReader, [
 func (r *stopTimeReader) read(tripIndex int) (ScheduledStopTime, bool) {
 	rawStopSequence := r.stopSequenceColumn.Read()
 	stopSequence, err := strconv.Atoi(strings.TrimSpace(rawStopSequence))
-	if err != nil {
-		log.Printf("Skipping stop time because stop_sequence %q is not an integer", rawStopSequence)
+	if err != nil || stopSequence < 0 {
+		log.Printf("Skipping stop time because stop_sequence %q is not a non-negative integer", rawStopSequence)
 		return ScheduledStopTime{}, false
 	}
 
@@ -2294,7 +2294,7 @@ func parseTripStops(csv *csv.File, stopIdToStop map[string]*Stop, trips []Schedu
 
 	visitsByTrip := readTripRows(csv, tripIDColumn, len(trips), tripIndexByID(trips), func(_ int) (stopVisit, bool) {
 		stopSequence, err := strconv.Atoi(strings.TrimSpace(stopSequenceColumn.Read()))
-		if err != nil {
+		if err != nil || stopSequence < 0 {
 			return stopVisit{}, false
 		}
 		stop := stopIdToStop[stopIDColumn.Read()]
