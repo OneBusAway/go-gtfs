@@ -189,6 +189,68 @@ func (TripUpdate_StopTimeUpdate_ScheduleRelationship) EnumDescriptor() ([]byte, 
 	return file_proto_gtfs_realtime_proto_rawDescGZIP(), []int{3, 1, 0}
 }
 
+type TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType int32
+
+const (
+	TripUpdate_StopTimeUpdate_StopTimeProperties_REGULAR                TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType = 0
+	TripUpdate_StopTimeUpdate_StopTimeProperties_NONE                   TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType = 1
+	TripUpdate_StopTimeUpdate_StopTimeProperties_PHONE_AGENCY           TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType = 2
+	TripUpdate_StopTimeUpdate_StopTimeProperties_COORDINATE_WITH_DRIVER TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType = 3
+)
+
+// Enum value maps for TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType.
+var (
+	TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType_name = map[int32]string{
+		0: "REGULAR",
+		1: "NONE",
+		2: "PHONE_AGENCY",
+		3: "COORDINATE_WITH_DRIVER",
+	}
+	TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType_value = map[string]int32{
+		"REGULAR":                0,
+		"NONE":                   1,
+		"PHONE_AGENCY":           2,
+		"COORDINATE_WITH_DRIVER": 3,
+	}
+)
+
+func (x TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType) Enum() *TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType {
+	p := new(TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType)
+	*p = x
+	return p
+}
+
+func (x TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_gtfs_realtime_proto_enumTypes[2].Descriptor()
+}
+
+func (TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType) Type() protoreflect.EnumType {
+	return &file_proto_gtfs_realtime_proto_enumTypes[2]
+}
+
+func (x TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Do not use.
+func (x *TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType) UnmarshalJSON(b []byte) error {
+	num, err := protoimpl.X.UnmarshalJSONEnum(x.Descriptor(), b)
+	if err != nil {
+		return err
+	}
+	*x = TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType(num)
+	return nil
+}
+
+// Deprecated: Use TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType.Descriptor instead.
+func (TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType) EnumDescriptor() ([]byte, []int) {
+	return file_proto_gtfs_realtime_proto_rawDescGZIP(), []int{3, 1, 0, 0}
+}
+
 type VehiclePosition_VehicleStopStatus int32
 
 const (
@@ -226,11 +288,11 @@ func (x VehiclePosition_VehicleStopStatus) String() string {
 }
 
 func (VehiclePosition_VehicleStopStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_gtfs_realtime_proto_enumTypes[2].Descriptor()
+	return file_proto_gtfs_realtime_proto_enumTypes[3].Descriptor()
 }
 
 func (VehiclePosition_VehicleStopStatus) Type() protoreflect.EnumType {
-	return &file_proto_gtfs_realtime_proto_enumTypes[2]
+	return &file_proto_gtfs_realtime_proto_enumTypes[3]
 }
 
 func (x VehiclePosition_VehicleStopStatus) Number() protoreflect.EnumNumber {
@@ -292,11 +354,11 @@ func (x VehiclePosition_CongestionLevel) String() string {
 }
 
 func (VehiclePosition_CongestionLevel) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_gtfs_realtime_proto_enumTypes[3].Descriptor()
+	return file_proto_gtfs_realtime_proto_enumTypes[4].Descriptor()
 }
 
 func (VehiclePosition_CongestionLevel) Type() protoreflect.EnumType {
-	return &file_proto_gtfs_realtime_proto_enumTypes[3]
+	return &file_proto_gtfs_realtime_proto_enumTypes[4]
 }
 
 func (x VehiclePosition_CongestionLevel) Number() protoreflect.EnumNumber {
@@ -396,11 +458,11 @@ func (x VehiclePosition_OccupancyStatus) String() string {
 }
 
 func (VehiclePosition_OccupancyStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_gtfs_realtime_proto_enumTypes[4].Descriptor()
+	return file_proto_gtfs_realtime_proto_enumTypes[5].Descriptor()
 }
 
 func (VehiclePosition_OccupancyStatus) Type() protoreflect.EnumType {
-	return &file_proto_gtfs_realtime_proto_enumTypes[4]
+	return &file_proto_gtfs_realtime_proto_enumTypes[5]
 }
 
 func (x VehiclePosition_OccupancyStatus) Number() protoreflect.EnumNumber {
@@ -483,11 +545,11 @@ func (x Alert_Cause) String() string {
 }
 
 func (Alert_Cause) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_gtfs_realtime_proto_enumTypes[5].Descriptor()
+	return file_proto_gtfs_realtime_proto_enumTypes[6].Descriptor()
 }
 
 func (Alert_Cause) Type() protoreflect.EnumType {
-	return &file_proto_gtfs_realtime_proto_enumTypes[5]
+	return &file_proto_gtfs_realtime_proto_enumTypes[6]
 }
 
 func (x Alert_Cause) Number() protoreflect.EnumNumber {
@@ -570,11 +632,11 @@ func (x Alert_Effect) String() string {
 }
 
 func (Alert_Effect) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_gtfs_realtime_proto_enumTypes[6].Descriptor()
+	return file_proto_gtfs_realtime_proto_enumTypes[7].Descriptor()
 }
 
 func (Alert_Effect) Type() protoreflect.EnumType {
-	return &file_proto_gtfs_realtime_proto_enumTypes[6]
+	return &file_proto_gtfs_realtime_proto_enumTypes[7]
 }
 
 func (x Alert_Effect) Number() protoreflect.EnumNumber {
@@ -633,11 +695,11 @@ func (x Alert_SeverityLevel) String() string {
 }
 
 func (Alert_SeverityLevel) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_gtfs_realtime_proto_enumTypes[7].Descriptor()
+	return file_proto_gtfs_realtime_proto_enumTypes[8].Descriptor()
 }
 
 func (Alert_SeverityLevel) Type() protoreflect.EnumType {
-	return &file_proto_gtfs_realtime_proto_enumTypes[7]
+	return &file_proto_gtfs_realtime_proto_enumTypes[8]
 }
 
 func (x Alert_SeverityLevel) Number() protoreflect.EnumNumber {
@@ -745,11 +807,11 @@ func (x TripDescriptor_ScheduleRelationship) String() string {
 }
 
 func (TripDescriptor_ScheduleRelationship) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_gtfs_realtime_proto_enumTypes[8].Descriptor()
+	return file_proto_gtfs_realtime_proto_enumTypes[9].Descriptor()
 }
 
 func (TripDescriptor_ScheduleRelationship) Type() protoreflect.EnumType {
-	return &file_proto_gtfs_realtime_proto_enumTypes[8]
+	return &file_proto_gtfs_realtime_proto_enumTypes[9]
 }
 
 func (x TripDescriptor_ScheduleRelationship) Number() protoreflect.EnumNumber {
@@ -816,11 +878,11 @@ func (x VehicleDescriptor_WheelchairAccessible) String() string {
 }
 
 func (VehicleDescriptor_WheelchairAccessible) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_gtfs_realtime_proto_enumTypes[9].Descriptor()
+	return file_proto_gtfs_realtime_proto_enumTypes[10].Descriptor()
 }
 
 func (VehicleDescriptor_WheelchairAccessible) Type() protoreflect.EnumType {
-	return &file_proto_gtfs_realtime_proto_enumTypes[9]
+	return &file_proto_gtfs_realtime_proto_enumTypes[10]
 }
 
 func (x VehicleDescriptor_WheelchairAccessible) Number() protoreflect.EnumNumber {
@@ -875,11 +937,11 @@ func (x Stop_WheelchairBoarding) String() string {
 }
 
 func (Stop_WheelchairBoarding) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_gtfs_realtime_proto_enumTypes[10].Descriptor()
+	return file_proto_gtfs_realtime_proto_enumTypes[11].Descriptor()
 }
 
 func (Stop_WheelchairBoarding) Type() protoreflect.EnumType {
-	return &file_proto_gtfs_realtime_proto_enumTypes[10]
+	return &file_proto_gtfs_realtime_proto_enumTypes[11]
 }
 
 func (x Stop_WheelchairBoarding) Number() protoreflect.EnumNumber {
@@ -2884,7 +2946,11 @@ type TripUpdate_TripProperties struct {
 	// (CSV) GTFS. Stops that are a part of the original trip but will no longer be made, such as when a detour occurs, should
 	// be marked as schedule_relationship=SKIPPED.
 	// NOTE: This field is still experimental, and subject to change. It may be formally adopted in the future.
-	ShapeId         *string `protobuf:"bytes,4,opt,name=shape_id,json=shapeId" json:"shape_id,omitempty"`
+	ShapeId *string `protobuf:"bytes,4,opt,name=shape_id,json=shapeId" json:"shape_id,omitempty"`
+	// Overrides the original trip's destination displayed to passengers.
+	TripHeadsign *string `protobuf:"bytes,5,opt,name=trip_headsign,json=tripHeadsign" json:"trip_headsign,omitempty"`
+	// Overrides the original trip's rider-facing name.
+	TripShortName   *string `protobuf:"bytes,6,opt,name=trip_short_name,json=tripShortName" json:"trip_short_name,omitempty"`
 	extensionFields protoimpl.ExtensionFields
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -2948,6 +3014,20 @@ func (x *TripUpdate_TripProperties) GetShapeId() string {
 	return ""
 }
 
+func (x *TripUpdate_TripProperties) GetTripHeadsign() string {
+	if x != nil && x.TripHeadsign != nil {
+		return *x.TripHeadsign
+	}
+	return ""
+}
+
+func (x *TripUpdate_TripProperties) GetTripShortName() string {
+	if x != nil && x.TripShortName != nil {
+		return *x.TripShortName
+	}
+	return ""
+}
+
 // Provides the updated values for the stop time.
 // NOTE: This message is still experimental, and subject to change. It may be formally adopted in the future.
 type TripUpdate_StopTimeUpdate_StopTimeProperties struct {
@@ -2965,7 +3045,12 @@ type TripUpdate_StopTimeUpdate_StopTimeProperties struct {
 	// Platform assignments should be reflected in other GTFS-realtime fields as well
 	// (e.g., `VehiclePosition.stop_id`).
 	// NOTE: This field is still experimental, and subject to change. It may be formally adopted in the future.
-	AssignedStopId  *string `protobuf:"bytes,1,opt,name=assigned_stop_id,json=assignedStopId" json:"assigned_stop_id,omitempty"`
+	AssignedStopId *string `protobuf:"bytes,1,opt,name=assigned_stop_id,json=assignedStopId" json:"assigned_stop_id,omitempty"`
+	// Overrides the headsign shown to passengers boarding here.
+	StopHeadsign *string `protobuf:"bytes,2,opt,name=stop_headsign,json=stopHeadsign" json:"stop_headsign,omitempty"`
+	// Overrides the static pickup and drop-off policies for this visit.
+	PickupType      *TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType `protobuf:"varint,3,opt,name=pickup_type,json=pickupType,enum=transit_realtime.TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType" json:"pickup_type,omitempty"`
+	DropOffType     *TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType `protobuf:"varint,4,opt,name=drop_off_type,json=dropOffType,enum=transit_realtime.TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType" json:"drop_off_type,omitempty"`
 	extensionFields protoimpl.ExtensionFields
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -3006,6 +3091,27 @@ func (x *TripUpdate_StopTimeUpdate_StopTimeProperties) GetAssignedStopId() strin
 		return *x.AssignedStopId
 	}
 	return ""
+}
+
+func (x *TripUpdate_StopTimeUpdate_StopTimeProperties) GetStopHeadsign() string {
+	if x != nil && x.StopHeadsign != nil {
+		return *x.StopHeadsign
+	}
+	return ""
+}
+
+func (x *TripUpdate_StopTimeUpdate_StopTimeProperties) GetPickupType() TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType {
+	if x != nil && x.PickupType != nil {
+		return *x.PickupType
+	}
+	return TripUpdate_StopTimeUpdate_StopTimeProperties_REGULAR
+}
+
+func (x *TripUpdate_StopTimeUpdate_StopTimeProperties) GetDropOffType() TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType {
+	if x != nil && x.DropOffType != nil {
+		return *x.DropOffType
+	}
+	return TripUpdate_StopTimeUpdate_StopTimeProperties_REGULAR
 }
 
 // Carriage specific details, used for vehicles composed of several carriages
@@ -3483,8 +3589,7 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\x05alert\x18\x05 \x01(\v2\x17.transit_realtime.AlertR\x05alert\x12-\n" +
 	"\x05shape\x18\x06 \x01(\v2\x17.transit_realtime.ShapeR\x05shape\x12*\n" +
 	"\x04stop\x18\a \x01(\v2\x16.transit_realtime.StopR\x04stop\x12R\n" +
-	"\x12trip_modifications\x18\b \x01(\v2#.transit_realtime.TripModificationsR\x11tripModifications*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xed\n" +
-	"\n" +
+	"\x12trip_modifications\x18\b \x01(\v2#.transit_realtime.TripModificationsR\x11tripModifications*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xa3\x0e\n" +
 	"\n" +
 	"TripUpdate\x124\n" +
 	"\x04trip\x18\x01 \x02(\v2 .transit_realtime.TripDescriptorR\x04trip\x12=\n" +
@@ -3496,7 +3601,7 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\rStopTimeEvent\x12\x14\n" +
 	"\x05delay\x18\x01 \x01(\x05R\x05delay\x12\x12\n" +
 	"\x04time\x18\x02 \x01(\x03R\x04time\x12 \n" +
-	"\vuncertainty\x18\x03 \x01(\x05R\vuncertainty*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\x1a\xf6\x05\n" +
+	"\vuncertainty\x18\x03 \x01(\x05R\vuncertainty*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\x1a\xdf\b\n" +
 	"\x0eStopTimeUpdate\x12#\n" +
 	"\rstop_sequence\x18\x01 \x01(\rR\fstopSequence\x12\x17\n" +
 	"\astop_id\x18\x04 \x01(\tR\x06stopId\x12D\n" +
@@ -3504,21 +3609,32 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\tdeparture\x18\x03 \x01(\v2*.transit_realtime.TripUpdate.StopTimeEventR\tdeparture\x12o\n" +
 	"\x1adeparture_occupancy_status\x18\a \x01(\x0e21.transit_realtime.VehiclePosition.OccupancyStatusR\x18departureOccupancyStatus\x12\x80\x01\n" +
 	"\x15schedule_relationship\x18\x05 \x01(\x0e2@.transit_realtime.TripUpdate.StopTimeUpdate.ScheduleRelationship:\tSCHEDULEDR\x14scheduleRelationship\x12p\n" +
-	"\x14stop_time_properties\x18\x06 \x01(\v2>.transit_realtime.TripUpdate.StopTimeUpdate.StopTimePropertiesR\x12stopTimeProperties\x1aN\n" +
+	"\x14stop_time_properties\x18\x06 \x01(\v2>.transit_realtime.TripUpdate.StopTimeUpdate.StopTimePropertiesR\x12stopTimeProperties\x1a\xb6\x03\n" +
 	"\x12StopTimeProperties\x12(\n" +
-	"\x10assigned_stop_id\x18\x01 \x01(\tR\x0eassignedStopId*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"P\n" +
+	"\x10assigned_stop_id\x18\x01 \x01(\tR\x0eassignedStopId\x12#\n" +
+	"\rstop_headsign\x18\x02 \x01(\tR\fstopHeadsign\x12q\n" +
+	"\vpickup_type\x18\x03 \x01(\x0e2P.transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties.DropOffPickupTypeR\n" +
+	"pickupType\x12t\n" +
+	"\rdrop_off_type\x18\x04 \x01(\x0e2P.transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties.DropOffPickupTypeR\vdropOffType\"X\n" +
+	"\x11DropOffPickupType\x12\v\n" +
+	"\aREGULAR\x10\x00\x12\b\n" +
+	"\x04NONE\x10\x01\x12\x10\n" +
+	"\fPHONE_AGENCY\x10\x02\x12\x1a\n" +
+	"\x16COORDINATE_WITH_DRIVER\x10\x03*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"P\n" +
 	"\x14ScheduleRelationship\x12\r\n" +
 	"\tSCHEDULED\x10\x00\x12\v\n" +
 	"\aSKIPPED\x10\x01\x12\v\n" +
 	"\aNO_DATA\x10\x02\x12\x0f\n" +
-	"\vUNSCHEDULED\x10\x03*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\x1a\x92\x01\n" +
+	"\vUNSCHEDULED\x10\x03*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\x1a\xdf\x01\n" +
 	"\x0eTripProperties\x12\x17\n" +
 	"\atrip_id\x18\x01 \x01(\tR\x06tripId\x12\x1d\n" +
 	"\n" +
 	"start_date\x18\x02 \x01(\tR\tstartDate\x12\x1d\n" +
 	"\n" +
 	"start_time\x18\x03 \x01(\tR\tstartTime\x12\x19\n" +
-	"\bshape_id\x18\x04 \x01(\tR\ashapeId*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xbf\v\n" +
+	"\bshape_id\x18\x04 \x01(\tR\ashapeId\x12#\n" +
+	"\rtrip_headsign\x18\x05 \x01(\tR\ftripHeadsign\x12&\n" +
+	"\x0ftrip_short_name\x18\x06 \x01(\tR\rtripShortName*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xbf\v\n" +
 	"\x0fVehiclePosition\x124\n" +
 	"\x04trip\x18\x01 \x01(\v2 .transit_realtime.TripDescriptorR\x04trip\x12=\n" +
 	"\avehicle\x18\b \x01(\v2#.transit_realtime.VehicleDescriptorR\avehicle\x126\n" +
@@ -3733,113 +3849,116 @@ func file_proto_gtfs_realtime_proto_rawDescGZIP() []byte {
 	return file_proto_gtfs_realtime_proto_rawDescData
 }
 
-var file_proto_gtfs_realtime_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
+var file_proto_gtfs_realtime_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
 var file_proto_gtfs_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_proto_gtfs_realtime_proto_goTypes = []any{
-	(FeedHeader_Incrementality)(0),                       // 0: transit_realtime.FeedHeader.Incrementality
-	(TripUpdate_StopTimeUpdate_ScheduleRelationship)(0),  // 1: transit_realtime.TripUpdate.StopTimeUpdate.ScheduleRelationship
-	(VehiclePosition_VehicleStopStatus)(0),               // 2: transit_realtime.VehiclePosition.VehicleStopStatus
-	(VehiclePosition_CongestionLevel)(0),                 // 3: transit_realtime.VehiclePosition.CongestionLevel
-	(VehiclePosition_OccupancyStatus)(0),                 // 4: transit_realtime.VehiclePosition.OccupancyStatus
-	(Alert_Cause)(0),                                     // 5: transit_realtime.Alert.Cause
-	(Alert_Effect)(0),                                    // 6: transit_realtime.Alert.Effect
-	(Alert_SeverityLevel)(0),                             // 7: transit_realtime.Alert.SeverityLevel
-	(TripDescriptor_ScheduleRelationship)(0),             // 8: transit_realtime.TripDescriptor.ScheduleRelationship
-	(VehicleDescriptor_WheelchairAccessible)(0),          // 9: transit_realtime.VehicleDescriptor.WheelchairAccessible
-	(Stop_WheelchairBoarding)(0),                         // 10: transit_realtime.Stop.WheelchairBoarding
-	(*FeedMessage)(nil),                                  // 11: transit_realtime.FeedMessage
-	(*FeedHeader)(nil),                                   // 12: transit_realtime.FeedHeader
-	(*FeedEntity)(nil),                                   // 13: transit_realtime.FeedEntity
-	(*TripUpdate)(nil),                                   // 14: transit_realtime.TripUpdate
-	(*VehiclePosition)(nil),                              // 15: transit_realtime.VehiclePosition
-	(*Alert)(nil),                                        // 16: transit_realtime.Alert
-	(*TimeRange)(nil),                                    // 17: transit_realtime.TimeRange
-	(*Position)(nil),                                     // 18: transit_realtime.Position
-	(*TripDescriptor)(nil),                               // 19: transit_realtime.TripDescriptor
-	(*VehicleDescriptor)(nil),                            // 20: transit_realtime.VehicleDescriptor
-	(*EntitySelector)(nil),                               // 21: transit_realtime.EntitySelector
-	(*TranslatedString)(nil),                             // 22: transit_realtime.TranslatedString
-	(*TranslatedImage)(nil),                              // 23: transit_realtime.TranslatedImage
-	(*Shape)(nil),                                        // 24: transit_realtime.Shape
-	(*Stop)(nil),                                         // 25: transit_realtime.Stop
-	(*TripModifications)(nil),                            // 26: transit_realtime.TripModifications
-	(*StopSelector)(nil),                                 // 27: transit_realtime.StopSelector
-	(*ReplacementStop)(nil),                              // 28: transit_realtime.ReplacementStop
-	(*TripUpdate_StopTimeEvent)(nil),                     // 29: transit_realtime.TripUpdate.StopTimeEvent
-	(*TripUpdate_StopTimeUpdate)(nil),                    // 30: transit_realtime.TripUpdate.StopTimeUpdate
-	(*TripUpdate_TripProperties)(nil),                    // 31: transit_realtime.TripUpdate.TripProperties
-	(*TripUpdate_StopTimeUpdate_StopTimeProperties)(nil), // 32: transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties
-	(*VehiclePosition_CarriageDetails)(nil),              // 33: transit_realtime.VehiclePosition.CarriageDetails
-	(*TripDescriptor_ModifiedTripSelector)(nil),          // 34: transit_realtime.TripDescriptor.ModifiedTripSelector
-	(*TranslatedString_Translation)(nil),                 // 35: transit_realtime.TranslatedString.Translation
-	(*TranslatedImage_LocalizedImage)(nil),               // 36: transit_realtime.TranslatedImage.LocalizedImage
-	(*TripModifications_Modification)(nil),               // 37: transit_realtime.TripModifications.Modification
-	(*TripModifications_SelectedTrips)(nil),              // 38: transit_realtime.TripModifications.SelectedTrips
+	(FeedHeader_Incrementality)(0),                                      // 0: transit_realtime.FeedHeader.Incrementality
+	(TripUpdate_StopTimeUpdate_ScheduleRelationship)(0),                 // 1: transit_realtime.TripUpdate.StopTimeUpdate.ScheduleRelationship
+	(TripUpdate_StopTimeUpdate_StopTimeProperties_DropOffPickupType)(0), // 2: transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties.DropOffPickupType
+	(VehiclePosition_VehicleStopStatus)(0),                              // 3: transit_realtime.VehiclePosition.VehicleStopStatus
+	(VehiclePosition_CongestionLevel)(0),                                // 4: transit_realtime.VehiclePosition.CongestionLevel
+	(VehiclePosition_OccupancyStatus)(0),                                // 5: transit_realtime.VehiclePosition.OccupancyStatus
+	(Alert_Cause)(0),                                                    // 6: transit_realtime.Alert.Cause
+	(Alert_Effect)(0),                                                   // 7: transit_realtime.Alert.Effect
+	(Alert_SeverityLevel)(0),                                            // 8: transit_realtime.Alert.SeverityLevel
+	(TripDescriptor_ScheduleRelationship)(0),                            // 9: transit_realtime.TripDescriptor.ScheduleRelationship
+	(VehicleDescriptor_WheelchairAccessible)(0),                         // 10: transit_realtime.VehicleDescriptor.WheelchairAccessible
+	(Stop_WheelchairBoarding)(0),                                        // 11: transit_realtime.Stop.WheelchairBoarding
+	(*FeedMessage)(nil),                                                 // 12: transit_realtime.FeedMessage
+	(*FeedHeader)(nil),                                                  // 13: transit_realtime.FeedHeader
+	(*FeedEntity)(nil),                                                  // 14: transit_realtime.FeedEntity
+	(*TripUpdate)(nil),                                                  // 15: transit_realtime.TripUpdate
+	(*VehiclePosition)(nil),                                             // 16: transit_realtime.VehiclePosition
+	(*Alert)(nil),                                                       // 17: transit_realtime.Alert
+	(*TimeRange)(nil),                                                   // 18: transit_realtime.TimeRange
+	(*Position)(nil),                                                    // 19: transit_realtime.Position
+	(*TripDescriptor)(nil),                                              // 20: transit_realtime.TripDescriptor
+	(*VehicleDescriptor)(nil),                                           // 21: transit_realtime.VehicleDescriptor
+	(*EntitySelector)(nil),                                              // 22: transit_realtime.EntitySelector
+	(*TranslatedString)(nil),                                            // 23: transit_realtime.TranslatedString
+	(*TranslatedImage)(nil),                                             // 24: transit_realtime.TranslatedImage
+	(*Shape)(nil),                                                       // 25: transit_realtime.Shape
+	(*Stop)(nil),                                                        // 26: transit_realtime.Stop
+	(*TripModifications)(nil),                                           // 27: transit_realtime.TripModifications
+	(*StopSelector)(nil),                                                // 28: transit_realtime.StopSelector
+	(*ReplacementStop)(nil),                                             // 29: transit_realtime.ReplacementStop
+	(*TripUpdate_StopTimeEvent)(nil),                                    // 30: transit_realtime.TripUpdate.StopTimeEvent
+	(*TripUpdate_StopTimeUpdate)(nil),                                   // 31: transit_realtime.TripUpdate.StopTimeUpdate
+	(*TripUpdate_TripProperties)(nil),                                   // 32: transit_realtime.TripUpdate.TripProperties
+	(*TripUpdate_StopTimeUpdate_StopTimeProperties)(nil),                // 33: transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties
+	(*VehiclePosition_CarriageDetails)(nil),                             // 34: transit_realtime.VehiclePosition.CarriageDetails
+	(*TripDescriptor_ModifiedTripSelector)(nil),                         // 35: transit_realtime.TripDescriptor.ModifiedTripSelector
+	(*TranslatedString_Translation)(nil),                                // 36: transit_realtime.TranslatedString.Translation
+	(*TranslatedImage_LocalizedImage)(nil),                              // 37: transit_realtime.TranslatedImage.LocalizedImage
+	(*TripModifications_Modification)(nil),                              // 38: transit_realtime.TripModifications.Modification
+	(*TripModifications_SelectedTrips)(nil),                             // 39: transit_realtime.TripModifications.SelectedTrips
 }
 var file_proto_gtfs_realtime_proto_depIdxs = []int32{
-	12, // 0: transit_realtime.FeedMessage.header:type_name -> transit_realtime.FeedHeader
-	13, // 1: transit_realtime.FeedMessage.entity:type_name -> transit_realtime.FeedEntity
+	13, // 0: transit_realtime.FeedMessage.header:type_name -> transit_realtime.FeedHeader
+	14, // 1: transit_realtime.FeedMessage.entity:type_name -> transit_realtime.FeedEntity
 	0,  // 2: transit_realtime.FeedHeader.incrementality:type_name -> transit_realtime.FeedHeader.Incrementality
-	14, // 3: transit_realtime.FeedEntity.trip_update:type_name -> transit_realtime.TripUpdate
-	15, // 4: transit_realtime.FeedEntity.vehicle:type_name -> transit_realtime.VehiclePosition
-	16, // 5: transit_realtime.FeedEntity.alert:type_name -> transit_realtime.Alert
-	24, // 6: transit_realtime.FeedEntity.shape:type_name -> transit_realtime.Shape
-	25, // 7: transit_realtime.FeedEntity.stop:type_name -> transit_realtime.Stop
-	26, // 8: transit_realtime.FeedEntity.trip_modifications:type_name -> transit_realtime.TripModifications
-	19, // 9: transit_realtime.TripUpdate.trip:type_name -> transit_realtime.TripDescriptor
-	20, // 10: transit_realtime.TripUpdate.vehicle:type_name -> transit_realtime.VehicleDescriptor
-	30, // 11: transit_realtime.TripUpdate.stop_time_update:type_name -> transit_realtime.TripUpdate.StopTimeUpdate
-	31, // 12: transit_realtime.TripUpdate.trip_properties:type_name -> transit_realtime.TripUpdate.TripProperties
-	19, // 13: transit_realtime.VehiclePosition.trip:type_name -> transit_realtime.TripDescriptor
-	20, // 14: transit_realtime.VehiclePosition.vehicle:type_name -> transit_realtime.VehicleDescriptor
-	18, // 15: transit_realtime.VehiclePosition.position:type_name -> transit_realtime.Position
-	2,  // 16: transit_realtime.VehiclePosition.current_status:type_name -> transit_realtime.VehiclePosition.VehicleStopStatus
-	3,  // 17: transit_realtime.VehiclePosition.congestion_level:type_name -> transit_realtime.VehiclePosition.CongestionLevel
-	4,  // 18: transit_realtime.VehiclePosition.occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
-	33, // 19: transit_realtime.VehiclePosition.multi_carriage_details:type_name -> transit_realtime.VehiclePosition.CarriageDetails
-	17, // 20: transit_realtime.Alert.active_period:type_name -> transit_realtime.TimeRange
-	21, // 21: transit_realtime.Alert.informed_entity:type_name -> transit_realtime.EntitySelector
-	5,  // 22: transit_realtime.Alert.cause:type_name -> transit_realtime.Alert.Cause
-	6,  // 23: transit_realtime.Alert.effect:type_name -> transit_realtime.Alert.Effect
-	22, // 24: transit_realtime.Alert.url:type_name -> transit_realtime.TranslatedString
-	22, // 25: transit_realtime.Alert.header_text:type_name -> transit_realtime.TranslatedString
-	22, // 26: transit_realtime.Alert.description_text:type_name -> transit_realtime.TranslatedString
-	22, // 27: transit_realtime.Alert.tts_header_text:type_name -> transit_realtime.TranslatedString
-	22, // 28: transit_realtime.Alert.tts_description_text:type_name -> transit_realtime.TranslatedString
-	7,  // 29: transit_realtime.Alert.severity_level:type_name -> transit_realtime.Alert.SeverityLevel
-	23, // 30: transit_realtime.Alert.image:type_name -> transit_realtime.TranslatedImage
-	22, // 31: transit_realtime.Alert.image_alternative_text:type_name -> transit_realtime.TranslatedString
-	22, // 32: transit_realtime.Alert.cause_detail:type_name -> transit_realtime.TranslatedString
-	22, // 33: transit_realtime.Alert.effect_detail:type_name -> transit_realtime.TranslatedString
-	8,  // 34: transit_realtime.TripDescriptor.schedule_relationship:type_name -> transit_realtime.TripDescriptor.ScheduleRelationship
-	34, // 35: transit_realtime.TripDescriptor.modified_trip:type_name -> transit_realtime.TripDescriptor.ModifiedTripSelector
-	9,  // 36: transit_realtime.VehicleDescriptor.wheelchair_accessible:type_name -> transit_realtime.VehicleDescriptor.WheelchairAccessible
-	19, // 37: transit_realtime.EntitySelector.trip:type_name -> transit_realtime.TripDescriptor
-	35, // 38: transit_realtime.TranslatedString.translation:type_name -> transit_realtime.TranslatedString.Translation
-	36, // 39: transit_realtime.TranslatedImage.localized_image:type_name -> transit_realtime.TranslatedImage.LocalizedImage
-	22, // 40: transit_realtime.Stop.stop_code:type_name -> transit_realtime.TranslatedString
-	22, // 41: transit_realtime.Stop.stop_name:type_name -> transit_realtime.TranslatedString
-	22, // 42: transit_realtime.Stop.tts_stop_name:type_name -> transit_realtime.TranslatedString
-	22, // 43: transit_realtime.Stop.stop_desc:type_name -> transit_realtime.TranslatedString
-	22, // 44: transit_realtime.Stop.stop_url:type_name -> transit_realtime.TranslatedString
-	10, // 45: transit_realtime.Stop.wheelchair_boarding:type_name -> transit_realtime.Stop.WheelchairBoarding
-	22, // 46: transit_realtime.Stop.platform_code:type_name -> transit_realtime.TranslatedString
-	38, // 47: transit_realtime.TripModifications.selected_trips:type_name -> transit_realtime.TripModifications.SelectedTrips
-	37, // 48: transit_realtime.TripModifications.modifications:type_name -> transit_realtime.TripModifications.Modification
-	29, // 49: transit_realtime.TripUpdate.StopTimeUpdate.arrival:type_name -> transit_realtime.TripUpdate.StopTimeEvent
-	29, // 50: transit_realtime.TripUpdate.StopTimeUpdate.departure:type_name -> transit_realtime.TripUpdate.StopTimeEvent
-	4,  // 51: transit_realtime.TripUpdate.StopTimeUpdate.departure_occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
+	15, // 3: transit_realtime.FeedEntity.trip_update:type_name -> transit_realtime.TripUpdate
+	16, // 4: transit_realtime.FeedEntity.vehicle:type_name -> transit_realtime.VehiclePosition
+	17, // 5: transit_realtime.FeedEntity.alert:type_name -> transit_realtime.Alert
+	25, // 6: transit_realtime.FeedEntity.shape:type_name -> transit_realtime.Shape
+	26, // 7: transit_realtime.FeedEntity.stop:type_name -> transit_realtime.Stop
+	27, // 8: transit_realtime.FeedEntity.trip_modifications:type_name -> transit_realtime.TripModifications
+	20, // 9: transit_realtime.TripUpdate.trip:type_name -> transit_realtime.TripDescriptor
+	21, // 10: transit_realtime.TripUpdate.vehicle:type_name -> transit_realtime.VehicleDescriptor
+	31, // 11: transit_realtime.TripUpdate.stop_time_update:type_name -> transit_realtime.TripUpdate.StopTimeUpdate
+	32, // 12: transit_realtime.TripUpdate.trip_properties:type_name -> transit_realtime.TripUpdate.TripProperties
+	20, // 13: transit_realtime.VehiclePosition.trip:type_name -> transit_realtime.TripDescriptor
+	21, // 14: transit_realtime.VehiclePosition.vehicle:type_name -> transit_realtime.VehicleDescriptor
+	19, // 15: transit_realtime.VehiclePosition.position:type_name -> transit_realtime.Position
+	3,  // 16: transit_realtime.VehiclePosition.current_status:type_name -> transit_realtime.VehiclePosition.VehicleStopStatus
+	4,  // 17: transit_realtime.VehiclePosition.congestion_level:type_name -> transit_realtime.VehiclePosition.CongestionLevel
+	5,  // 18: transit_realtime.VehiclePosition.occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
+	34, // 19: transit_realtime.VehiclePosition.multi_carriage_details:type_name -> transit_realtime.VehiclePosition.CarriageDetails
+	18, // 20: transit_realtime.Alert.active_period:type_name -> transit_realtime.TimeRange
+	22, // 21: transit_realtime.Alert.informed_entity:type_name -> transit_realtime.EntitySelector
+	6,  // 22: transit_realtime.Alert.cause:type_name -> transit_realtime.Alert.Cause
+	7,  // 23: transit_realtime.Alert.effect:type_name -> transit_realtime.Alert.Effect
+	23, // 24: transit_realtime.Alert.url:type_name -> transit_realtime.TranslatedString
+	23, // 25: transit_realtime.Alert.header_text:type_name -> transit_realtime.TranslatedString
+	23, // 26: transit_realtime.Alert.description_text:type_name -> transit_realtime.TranslatedString
+	23, // 27: transit_realtime.Alert.tts_header_text:type_name -> transit_realtime.TranslatedString
+	23, // 28: transit_realtime.Alert.tts_description_text:type_name -> transit_realtime.TranslatedString
+	8,  // 29: transit_realtime.Alert.severity_level:type_name -> transit_realtime.Alert.SeverityLevel
+	24, // 30: transit_realtime.Alert.image:type_name -> transit_realtime.TranslatedImage
+	23, // 31: transit_realtime.Alert.image_alternative_text:type_name -> transit_realtime.TranslatedString
+	23, // 32: transit_realtime.Alert.cause_detail:type_name -> transit_realtime.TranslatedString
+	23, // 33: transit_realtime.Alert.effect_detail:type_name -> transit_realtime.TranslatedString
+	9,  // 34: transit_realtime.TripDescriptor.schedule_relationship:type_name -> transit_realtime.TripDescriptor.ScheduleRelationship
+	35, // 35: transit_realtime.TripDescriptor.modified_trip:type_name -> transit_realtime.TripDescriptor.ModifiedTripSelector
+	10, // 36: transit_realtime.VehicleDescriptor.wheelchair_accessible:type_name -> transit_realtime.VehicleDescriptor.WheelchairAccessible
+	20, // 37: transit_realtime.EntitySelector.trip:type_name -> transit_realtime.TripDescriptor
+	36, // 38: transit_realtime.TranslatedString.translation:type_name -> transit_realtime.TranslatedString.Translation
+	37, // 39: transit_realtime.TranslatedImage.localized_image:type_name -> transit_realtime.TranslatedImage.LocalizedImage
+	23, // 40: transit_realtime.Stop.stop_code:type_name -> transit_realtime.TranslatedString
+	23, // 41: transit_realtime.Stop.stop_name:type_name -> transit_realtime.TranslatedString
+	23, // 42: transit_realtime.Stop.tts_stop_name:type_name -> transit_realtime.TranslatedString
+	23, // 43: transit_realtime.Stop.stop_desc:type_name -> transit_realtime.TranslatedString
+	23, // 44: transit_realtime.Stop.stop_url:type_name -> transit_realtime.TranslatedString
+	11, // 45: transit_realtime.Stop.wheelchair_boarding:type_name -> transit_realtime.Stop.WheelchairBoarding
+	23, // 46: transit_realtime.Stop.platform_code:type_name -> transit_realtime.TranslatedString
+	39, // 47: transit_realtime.TripModifications.selected_trips:type_name -> transit_realtime.TripModifications.SelectedTrips
+	38, // 48: transit_realtime.TripModifications.modifications:type_name -> transit_realtime.TripModifications.Modification
+	30, // 49: transit_realtime.TripUpdate.StopTimeUpdate.arrival:type_name -> transit_realtime.TripUpdate.StopTimeEvent
+	30, // 50: transit_realtime.TripUpdate.StopTimeUpdate.departure:type_name -> transit_realtime.TripUpdate.StopTimeEvent
+	5,  // 51: transit_realtime.TripUpdate.StopTimeUpdate.departure_occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
 	1,  // 52: transit_realtime.TripUpdate.StopTimeUpdate.schedule_relationship:type_name -> transit_realtime.TripUpdate.StopTimeUpdate.ScheduleRelationship
-	32, // 53: transit_realtime.TripUpdate.StopTimeUpdate.stop_time_properties:type_name -> transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties
-	4,  // 54: transit_realtime.VehiclePosition.CarriageDetails.occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
-	27, // 55: transit_realtime.TripModifications.Modification.start_stop_selector:type_name -> transit_realtime.StopSelector
-	27, // 56: transit_realtime.TripModifications.Modification.end_stop_selector:type_name -> transit_realtime.StopSelector
-	28, // 57: transit_realtime.TripModifications.Modification.replacement_stops:type_name -> transit_realtime.ReplacementStop
-	58, // [58:58] is the sub-list for method output_type
-	58, // [58:58] is the sub-list for method input_type
-	58, // [58:58] is the sub-list for extension type_name
-	58, // [58:58] is the sub-list for extension extendee
-	0,  // [0:58] is the sub-list for field type_name
+	33, // 53: transit_realtime.TripUpdate.StopTimeUpdate.stop_time_properties:type_name -> transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties
+	2,  // 54: transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties.pickup_type:type_name -> transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties.DropOffPickupType
+	2,  // 55: transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties.drop_off_type:type_name -> transit_realtime.TripUpdate.StopTimeUpdate.StopTimeProperties.DropOffPickupType
+	5,  // 56: transit_realtime.VehiclePosition.CarriageDetails.occupancy_status:type_name -> transit_realtime.VehiclePosition.OccupancyStatus
+	28, // 57: transit_realtime.TripModifications.Modification.start_stop_selector:type_name -> transit_realtime.StopSelector
+	28, // 58: transit_realtime.TripModifications.Modification.end_stop_selector:type_name -> transit_realtime.StopSelector
+	29, // 59: transit_realtime.TripModifications.Modification.replacement_stops:type_name -> transit_realtime.ReplacementStop
+	60, // [60:60] is the sub-list for method output_type
+	60, // [60:60] is the sub-list for method input_type
+	60, // [60:60] is the sub-list for extension type_name
+	60, // [60:60] is the sub-list for extension extendee
+	0,  // [0:60] is the sub-list for field type_name
 }
 
 func init() { file_proto_gtfs_realtime_proto_init() }
@@ -3852,7 +3971,7 @@ func file_proto_gtfs_realtime_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_gtfs_realtime_proto_rawDesc), len(file_proto_gtfs_realtime_proto_rawDesc)),
-			NumEnums:      11,
+			NumEnums:      12,
 			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   0,

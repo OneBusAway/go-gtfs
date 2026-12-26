@@ -175,6 +175,10 @@ type StopTimeUpdate struct {
 	AssignedStopID       *string
 	ScheduleRelationship StopTimeUpdateScheduleRelationship
 
+	// StopTimeProperties contains the optional real-time platform, headsign,
+	// pickup and drop-off overrides for this visit.
+	StopTimeProperties *gtfsrt.TripUpdate_StopTimeUpdate_StopTimeProperties
+
 	// DepartureOccupancyStatus is the predicted occupancy just after leaving
 	// this stop, including when the feed supplies it without a time prediction.
 	DepartureOccupancyStatus *OccupancyStatus
@@ -1007,8 +1011,9 @@ func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) 
 		return &result
 	}
 	for _, stopTimeUpdate := range tripUpdate.StopTimeUpdate {
+		props := stopTimeUpdate.GetStopTimeProperties()
 		var assignedStopID *string
-		if props := stopTimeUpdate.GetStopTimeProperties(); props != nil {
+		if props != nil {
 			assignedStopID = props.AssignedStopId
 		}
 		trip.StopTimeUpdates = append(trip.StopTimeUpdates, StopTimeUpdate{
@@ -1018,6 +1023,7 @@ func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) 
 			Departure:            convertStopTimeEvent(stopTimeUpdate.Departure),
 			NyctTrack:            opts.Extension.GetTrack(stopTimeUpdate),
 			AssignedStopID:       assignedStopID,
+			StopTimeProperties:   props,
 			ScheduleRelationship: stopTimeUpdate.GetScheduleRelationship(),
 
 			DepartureOccupancyStatus: stopTimeUpdate.DepartureOccupancyStatus,

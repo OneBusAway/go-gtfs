@@ -276,6 +276,20 @@ message TripUpdate {
       // NOTE: This field is still experimental, and subject to change. It may be formally adopted in the future.
       optional string assigned_stop_id = 1;
 
+      // Overrides the headsign shown to passengers boarding here.
+      optional string stop_headsign = 2;
+
+      enum DropOffPickupType {
+        REGULAR = 0;
+        NONE = 1;
+        PHONE_AGENCY = 2;
+        COORDINATE_WITH_DRIVER = 3;
+      }
+
+      // Overrides the static pickup and drop-off policies for this visit.
+      optional DropOffPickupType pickup_type = 3;
+      optional DropOffPickupType drop_off_type = 4;
+
       // The extensions namespace allows 3rd-party developers to extend the
       // GTFS Realtime Specification in order to add and evaluate new features
       // and modifications to the spec.
@@ -382,6 +396,12 @@ message TripUpdate {
     // be marked as schedule_relationship=SKIPPED.
     // NOTE: This field is still experimental, and subject to change. It may be formally adopted in the future.
     optional string shape_id = 4;
+
+    // Overrides the original trip's destination displayed to passengers.
+    optional string trip_headsign = 5;
+
+    // Overrides the original trip's rider-facing name.
+    optional string trip_short_name = 6;
 
     // The extensions namespace allows 3rd-party developers to extend the
     // GTFS Realtime Specification in order to add and evaluate new features
