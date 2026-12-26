@@ -2560,11 +2560,17 @@ func parseBookingRules(csv *csv.File) ([]BookingRule, []warnings.StaticWarning) 
 			}))
 			continue
 		}
+		minimum, maximum := parseInt32(durationMinColumn.Read()), parseInt32(durationMaxColumn.Read())
+		if bookingType == BookingType_SameDay && ((minimum != nil && *minimum < 0) ||
+			(maximum != nil && *maximum < 0) || (minimum != nil && maximum != nil && *minimum > *maximum)) {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.BookingRuleInvalid{BookingRuleID: id, Reason: "advance notice limits must be non-negative and the maximum must be at least the minimum; both limits ignored"}))
+			minimum, maximum = nil, nil
+		}
 		rules = append(rules, BookingRule{
 			Id:                     id,
 			Type:                   bookingType,
-			PriorNoticeDurationMin: parseInt32(durationMinColumn.Read()),
-			PriorNoticeDurationMax: parseInt32(durationMaxColumn.Read()),
+			PriorNoticeDurationMin: minimum,
+			PriorNoticeDurationMax: maximum,
 			PriorNoticeLastDay:     parseInt32(lastDayColumn.Read()),
 			PriorNoticeLastTime:    parseOptionalGtfsTime(lastTimeColumn.Read()),
 			PriorNoticeStartDay:    parseInt32(startDayColumn.Read()),
