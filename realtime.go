@@ -659,6 +659,35 @@ func forEachScheduledEntityTrip(entity *gtfsrt.FeedEntity, fn func(*gtfsrt.TripD
 	}
 }
 
+// skipOlderVehiclePositions drops positions superseded by another report
+// for the same vehicle in this feed before trips and vehicles are linked.
+// Untimestamped reports and timestamp ties retain feed order.
+func skipOlderVehiclePositions(entities []*gtfsrt.FeedEntity, skip []bool) {
+	newest := make(map[VehicleID]uint64)
+	for i, entity := range entities {
+		if id, timestamp, ok := timestampedVehicleID(entity); !skip[i] && ok {
+			newest[id] = max(newest[id], timestamp)
+		}
+	}
+	for i, entity := range entities {
+		if id, timestamp, ok := timestampedVehicleID(entity); !skip[i] && ok && timestamp < newest[id] {
+			skip[i] = true
+		}
+	}
+}
+
+func timestampedVehicleID(entity *gtfsrt.FeedEntity) (VehicleID, uint64, bool) {
+	position := entity.GetVehicle()
+	if position == nil || position.Timestamp == nil || *position.Timestamp > lastSecondOfYear9999 {
+		return VehicleID{}, 0, false
+	}
+	id := parseVehicleDescriptor(position.GetVehicle())
+	if id == nil {
+		return VehicleID{}, 0, false
+	}
+	return vehicleIdentity(*id), *position.Timestamp, true
+}
+
 func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error) {
 	var localOpts ParseRealtimeOptions
 	if opts != nil {
@@ -694,6 +723,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 	}
 
+	skipOlderVehiclePositions(entities, shouldSkip)
 	duplicateRuns := indexDuplicateRuns(entities, shouldSkip, opts)
 	routes := scheduledTripRoutes(entities, shouldSkip, opts)
 	tripsById := map[realtimeTripKey]*Trip{}
@@ -1286,8 +1316,9 @@ func buildAlertText(ts *gtfsrt.TranslatedString) []AlertText {
 	return texts
 }
 
+const lastSecondOfYear9999 = 253402300799 // 9999-12-31T23:59:59Z
+
 func convertOptionalTimestamp(in *uint64, timezone *time.Location) *time.Time {
-	const lastSecondOfYear9999 = 253402300799 // 9999-12-31T23:59:59Z
 	if in == nil || *in > lastSecondOfYear9999 {
 		return nil
 	}
