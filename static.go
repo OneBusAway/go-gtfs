@@ -1948,6 +1948,8 @@ type stopTimeReferences struct {
 	locations    map[string]*Location
 	groups       map[string]*LocationGroup
 	bookingRules map[string]*BookingRule
+	// invalidBookingRules holds the ids reported as BookingRuleInvalid.
+	invalidBookingRules map[string]bool
 }
 
 func newStopTimeReferences(static *Static, stopIdToStop map[string]*Stop) stopTimeReferences {
@@ -1958,6 +1960,8 @@ func newStopTimeReferences(static *Static, stopIdToStop map[string]*Stop) stopTi
 		locations:    map[string]*Location{},
 		groups:       map[string]*LocationGroup{},
 		bookingRules: map[string]*BookingRule{},
+
+		invalidBookingRules: map[string]bool{},
 	}
 	for i := range static.Locations {
 		refs.locations[static.Locations[i].Id] = &static.Locations[i]
@@ -1967,6 +1971,11 @@ func newStopTimeReferences(static *Static, stopIdToStop map[string]*Stop) stopTi
 	}
 	for i := range static.BookingRules {
 		refs.bookingRules[static.BookingRules[i].Id] = &static.BookingRules[i]
+	}
+	for _, warning := range static.Warnings {
+		if invalid, ok := warning.Kind.(warnings.BookingRuleInvalid); ok {
+			refs.invalidBookingRules[invalid.BookingRuleID] = true
+		}
 	}
 	return refs
 }
@@ -2015,13 +2024,16 @@ func (refs stopTimeReferences) resolvePlace(stopID, locationID, groupID string) 
 }
 
 // resolveBookingRule resolves an optional booking rule id. A non-empty reason
-// means the id was given but does not exist.
+// means the id was given but does not exist or its rule was skipped.
 func (refs stopTimeReferences) resolveBookingRule(column, id string) (*BookingRule, string) {
 	if id == "" {
 		return nil, ""
 	}
 	rule := refs.bookingRules[id]
 	if rule == nil {
+		if refs.invalidBookingRules[id] {
+			return nil, fmt.Sprintf("%s %q refers to an invalid booking rule", column, id)
+		}
 		return nil, fmt.Sprintf("unknown %s %q", column, id)
 	}
 	return rule, ""
@@ -2636,12 +2648,13 @@ func parseBookingRules(csv *csv.File) ([]BookingRule, []warnings.StaticWarning) 
 		durationMin := parseInt32(rawDurationMin)
 		durationMax := parseInt32(rawDurationMax)
 		if bookingType == BookingType_SameDay {
-			if reason := invalidSameDayBookingNotice(rawDurationMin, rawDurationMax, durationMin, durationMax); reason != "" {
+			var reasons []string
+			durationMin, durationMax, reasons = usableSameDayBookingNotice(rawDurationMin, rawDurationMax, durationMin, durationMax)
+			for _, reason := range reasons {
 				w = append(w, warnings.NewStaticWarning(csv, warnings.BookingRuleInvalid{
 					BookingRuleID: id,
 					Reason:        reason,
 				}))
-				continue
 			}
 		}
 		rules = append(rules, BookingRule{
@@ -2665,20 +2678,23 @@ func parseBookingRules(csv *csv.File) ([]BookingRule, []warnings.StaticWarning) 
 	return rules, w
 }
 
-// invalidSameDayBookingNotice checks that the minute-based booking window
-// is usable when a duration is supplied. Missing fields remain optional in
-// the parsed representation.
-func invalidSameDayBookingNotice(rawMinimum, rawMaximum string, minimum, maximum *int32) string {
-	switch {
-	case rawMinimum != "" && (minimum == nil || *minimum < 0):
-		return "prior_notice_duration_min must be a non-negative integer when provided"
-	case rawMaximum != "" && (maximum == nil || *maximum < 0):
-		return "prior_notice_duration_max must be a non-negative integer when provided"
-	case minimum != nil && maximum != nil && *maximum < *minimum:
-		return "prior_notice_duration_max is less than prior_notice_duration_min"
-	default:
-		return ""
+// usableSameDayBookingNotice returns the minute-based booking window without
+// its unusable durations, and a reason for each problem found. The rest of the
+// rule stays valid: its contact details may be a rider's only way to book.
+func usableSameDayBookingNotice(rawMinimum, rawMaximum string, minimum, maximum *int32) (_, _ *int32, reasons []string) {
+	if rawMinimum != "" && (minimum == nil || *minimum < 0) {
+		minimum = nil
+		reasons = append(reasons, "prior_notice_duration_min must be a non-negative integer when provided")
 	}
+	if rawMaximum != "" && (maximum == nil || *maximum < 0) {
+		maximum = nil
+		reasons = append(reasons, "prior_notice_duration_max must be a non-negative integer when provided")
+	}
+	if minimum != nil && maximum != nil && *maximum < *minimum {
+		// Either one could be wrong, so neither is usable.
+		return nil, nil, []string{"prior_notice_duration_max is less than prior_notice_duration_min"}
+	}
+	return minimum, maximum, reasons
 }
 
 type ShapeRow struct {
