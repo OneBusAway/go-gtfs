@@ -225,7 +225,7 @@ func BuildJournal(source GtfsrtSource, startTime, endTime time.Time) *Journal {
 }
 
 func (trip *Trip) update(tripUpdate *gtfs.Trip, feedCreatedAt time.Time) {
-	if trip.IsAssigned && tripUpdate.Vehicle == nil {
+	if trip.IsAssigned && tripUpdate.Vehicle == nil && !tripUpdate.IsEntityInMessage {
 		// TODO: this seems to happen a lot, would be nice to figure out what's happening.
 		// log.Printf("skipping unassigned update for assigned trip %s\n", trip.TripUID)
 		return
@@ -238,7 +238,9 @@ func (trip *Trip) update(tripUpdate *gtfs.Trip, feedCreatedAt time.Time) {
 	trip.TripUID, trip.TripID, trip.StartTime = journalTripIdentity(tripUpdate, feedCreatedAt)
 	trip.RouteID = tripUpdate.ID.RouteID
 	trip.DirectionID = tripUpdate.ID.DirectionID
-	trip.VehicleID = vehicle.GetID().ID
+	if id := vehicle.GetID().ID; id != "" {
+		trip.VehicleID = id
+	}
 	trip.IsAssigned = trip.IsAssigned || tripUpdate.Vehicle != nil
 
 	trip.LastObserved = feedCreatedAt
