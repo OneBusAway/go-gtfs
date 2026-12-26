@@ -733,3 +733,13 @@ func (w FrequencyInvalidExactTimes) Error() string {
 		w.Value,
 	)
 }
+
+// PlaceIDConflict reports a boarding location ID shared across place tables.
+type PlaceIDConflict struct {
+	ID        string
+	OtherFile constants.StaticFile
+}
+
+func (w PlaceIDConflict) Error() string {
+	return fmt.Sprintf("boarding location %q is also defined in %s", w.ID, w.OtherFile)
+}
