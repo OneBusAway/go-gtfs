@@ -959,3 +959,30 @@ func TestJournalKeepsDuplicateRunHistorySeparate(t *testing.T) {
 		t.Error("duplicate runs must have distinct UIDs")
 	}
 }
+
+func TestJournalKeepsStopsWhenPredictionsMoveBeyondLastVisit(t *testing.T) {
+	first := testTripWithStopIDs("A", "B")
+	first.StopTimeUpdates[0].StopSequence = ptr(uint32(10))
+	first.StopTimeUpdates[1].StopSequence = ptr(uint32(20))
+	next := testTripWithStopIDs("A")
+	next.StopTimeUpdates[0].StopSequence = ptr(uint32(30))
+	j := BuildJournal(&testGtfsrtSource{feeds: []*gtfs.Realtime{
+		{CreatedAt: mt(1), Trips: []gtfs.Trip{first}},
+		{CreatedAt: mt(2), Trips: []gtfs.Trip{next}},
+	}}, time.Unix(0, 0), time.Unix(10000, 0))
+	if len(j.Trips) != 1 || len(j.Trips[0].StopTimes) != 3 {
+		t.Fatalf("want three visits across two snapshots, got %+v", j.Trips)
+	}
+	trip := j.Trips[0]
+	for i, visit := range trip.StopTimes {
+		if *visit.StopSequence != uint32(10*(i+1)) {
+			t.Errorf("visit %d has sequence %d", i, *visit.StopSequence)
+		}
+		if i < 2 && (visit.MarkedPast == nil || !visit.MarkedPast.Equal(mt(2))) {
+			t.Errorf("visit %d was not marked past on the second snapshot", i)
+		}
+	}
+	if trip.StopTimes[2].MarkedPast != nil || trip.NumScheduleRewrites != 0 {
+		t.Errorf("advancing to the third visit counted as a rewrite or completion: %+v", trip)
+	}
+}
