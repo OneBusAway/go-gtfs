@@ -35,6 +35,17 @@ func NewStaticWarning(csvFile *csv.File, kind StaticWarningKind) StaticWarning {
 	}
 }
 
+// NewHeaderWarning builds a warning pointing to the CSV header.
+func NewHeaderWarning(csvFile *csv.File, kind StaticWarningKind) StaticWarning {
+	header := csvFile.HeaderContent()
+	return StaticWarning{
+		Kind:          kind,
+		File:          csvFile.Name(),
+		RowContent:    copyRow(header),
+		HeaderContent: header,
+	}
+}
+
 // copyRow detaches a row from the csv.File, which reuses its row storage
 // when it reads the next row.
 func copyRow(row []string) []string {
@@ -80,6 +91,15 @@ type MissingColumns struct {
 
 func (w MissingColumns) Error() string {
 	return fmt.Sprintf("csv file is missing columns %s", w.Columns)
+}
+
+// DuplicateColumns reports ambiguous headings that the parser reads using the first occurrence.
+type DuplicateColumns struct {
+	Columns []string
+}
+
+func (w DuplicateColumns) Error() string {
+	return fmt.Sprintf("csv file has duplicate columns %v; using the first occurrence", w.Columns)
 }
 
 type AgencyMissingValues struct {

@@ -20,6 +20,8 @@ type File struct {
 	csvReader              *csv.Reader
 	headerMap              map[string]int
 	headerContent          []string
+	duplicateColumns       map[string]struct{}
+	usedDuplicateColumns   []string
 	rowNumber              int
 	missingRequiredColumns []string
 	currentRow             *row
@@ -46,15 +48,25 @@ func New(name constants.StaticFile, reader io.ReadCloser) (*File, error) {
 		return nil, err
 	}
 	m := map[string]int{}
+	var duplicates map[string]struct{}
 	for i, colHeader := range firstRow {
-		m[strings.TrimSpace(colHeader)] = i
+		key := strings.TrimSpace(colHeader)
+		if _, exists := m[key]; exists && key != "" {
+			if duplicates == nil {
+				duplicates = make(map[string]struct{})
+			}
+			duplicates[key] = struct{}{}
+			continue
+		}
+		m[key] = i
 	}
 	return &File{
-		name:          name,
-		headerMap:     m,
-		headerContent: firstRow,
-		csvReader:     csvReader,
-		closer:        reader.Close,
+		name:             name,
+		headerMap:        m,
+		headerContent:    firstRow,
+		duplicateColumns: duplicates,
+		csvReader:        csvReader,
+		closer:           reader.Close,
 	}, nil
 }
 
@@ -66,6 +78,20 @@ func (f *File) HeaderContent() []string {
 	return f.headerContent
 }
 
+// UsedDuplicateColumns reports the duplicate headings requested so far, once per name.
+func (f *File) UsedDuplicateColumns() []string {
+	return f.usedDuplicateColumns
+}
+
+func (f *File) columnIndex(name string) (int, bool) {
+	if _, repeated := f.duplicateColumns[name]; repeated {
+		f.usedDuplicateColumns = append(f.usedDuplicateColumns, name)
+		delete(f.duplicateColumns, name)
+	}
+	index, found := f.headerMap[name]
+	return index, found
+}
+
 type RequiredColumn struct {
 	i int
 	s string
@@ -73,7 +99,7 @@ type RequiredColumn struct {
 }
 
 func (f *File) RequiredColumn(s string) RequiredColumn {
-	i, b := f.headerMap[s]
+	i, b := f.columnIndex(s)
 	if !b {
 		f.missingRequiredColumns = append(f.missingRequiredColumns, s)
 		i = -1
@@ -103,7 +129,7 @@ type OptionalColumn struct {
 }
 
 func (f *File) OptionalColumn(s string) OptionalColumn {
-	i, b := f.headerMap[s]
+	i, b := f.columnIndex(s)
 	if !b {
 		i = -1
 	}
