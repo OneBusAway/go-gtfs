@@ -196,9 +196,11 @@ func (stopTimeUpdate *StopTimeUpdate) GetDeparture() StopTimeEvent {
 }
 
 type StopTimeEvent struct {
-	Time        *time.Time
-	Delay       *time.Duration
-	Uncertainty *int32
+	Time *time.Time
+	// ScheduledTime is the schedule supplied for this stop event by the realtime feed.
+	ScheduledTime *time.Time
+	Delay         *time.Duration
+	Uncertainty   *int32
 }
 
 type VehicleID struct {
@@ -1036,6 +1038,10 @@ func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) 
 		if stopTimeEvent.Time != nil {
 			t := time.Unix(*stopTimeEvent.Time, 0).In(opts.timezoneOrUTC())
 			result.Time = &t
+		}
+		if stopTimeEvent.ScheduledTime != nil {
+			t := time.Unix(*stopTimeEvent.ScheduledTime, 0).In(opts.timezoneOrUTC())
+			result.ScheduledTime = &t
 		}
 		if stopTimeEvent.Delay != nil {
 			d := time.Duration(*stopTimeEvent.Delay) * time.Second

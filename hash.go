@@ -64,6 +64,7 @@ func (h *hasher) trip(t *Trip) {
 				continue
 			}
 			h.timePtr(event.Time)
+			h.timePtr(event.ScheduledTime)
 			var dp *int64
 			if event.Delay != nil {
 				d := int64(*event.Delay)
