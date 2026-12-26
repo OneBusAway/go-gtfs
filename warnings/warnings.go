@@ -733,3 +733,10 @@ func (w FrequencyInvalidExactTimes) Error() string {
 		w.Value,
 	)
 }
+
+// CalendarInvalidRange reports a weekly service row ending before it starts.
+type CalendarInvalidRange struct{ ServiceID, StartDate, EndDate string }
+
+func (w CalendarInvalidRange) Error() string {
+	return fmt.Sprintf("calendar service %q ends on %s before its start on %s", w.ServiceID, w.EndDate, w.StartDate)
+}
