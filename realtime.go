@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -661,19 +662,46 @@ func forEachScheduledEntityTrip(entity *gtfsrt.FeedEntity, fn func(*gtfsrt.TripD
 
 // skipOlderVehiclePositions drops positions superseded by another report
 // for the same vehicle in this feed before trips and vehicles are linked.
+// Their descriptors still fill in what the newest report leaves blank.
 // Untimestamped reports and timestamp ties retain feed order.
 func skipOlderVehiclePositions(entities []*gtfsrt.FeedEntity, skip []bool) {
-	newest := make(map[VehicleID]uint64)
+	// The first of the newest reports for each vehicle. Filling in that one
+	// lets mergeVehicle prefer what the others tied with it supply.
+	newest := make(map[VehicleID]*gtfsrt.VehiclePosition)
 	for i, entity := range entities {
 		if id, timestamp, ok := timestampedVehicleID(entity); !skip[i] && ok {
-			newest[id] = max(newest[id], timestamp)
+			if kept := newest[id]; kept == nil || timestamp > kept.GetTimestamp() {
+				newest[id] = entity.GetVehicle()
+			}
 		}
 	}
+	type supersededPosition struct{ older, kept *gtfsrt.VehiclePosition }
+	var superseded []supersededPosition
 	for i, entity := range entities {
-		if id, timestamp, ok := timestampedVehicleID(entity); !skip[i] && ok && timestamp < newest[id] {
+		if id, timestamp, ok := timestampedVehicleID(entity); !skip[i] && ok && timestamp < newest[id].GetTimestamp() {
 			skip[i] = true
+			superseded = append(superseded, supersededPosition{older: entity.GetVehicle(), kept: newest[id]})
 		}
 	}
+	// From the most recent back, so a blank gets the latest value reported.
+	slices.SortStableFunc(superseded, func(a, b supersededPosition) int {
+		return cmp.Compare(a.older.GetTimestamp(), b.older.GetTimestamp())
+	})
+	for _, position := range slices.Backward(superseded) {
+		fillVehicleDescriptor(position.kept.GetVehicle(), position.older.GetVehicle())
+	}
+}
+
+// fillVehicleDescriptor copies into kept the fields it leaves blank and older
+// supplies. The two describe the same vehicle, so the ID is left alone.
+func fillVehicleDescriptor(kept, older *gtfsrt.VehicleDescriptor) {
+	if kept.GetLabel() == "" {
+		kept.Label = older.Label
+	}
+	if kept.GetLicensePlate() == "" {
+		kept.LicensePlate = older.LicensePlate
+	}
+	kept.WheelchairAccessible = preferWheelchairAccessibility(kept.WheelchairAccessible, older.WheelchairAccessible)
 }
 
 func timestampedVehicleID(entity *gtfsrt.FeedEntity) (VehicleID, uint64, bool) {
