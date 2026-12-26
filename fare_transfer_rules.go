@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/OneBusAway/go-gtfs/csv"
 	"github.com/OneBusAway/go-gtfs/warnings"
@@ -39,6 +40,30 @@ type FareTransferRule struct {
 	// FareProductId is the product needed to transfer, or empty when the
 	// transfer is free. It refers to every FareProduct with this Id.
 	FareProductId string
+}
+
+// WithinDurationLimit reports whether a transfer fits this rule's duration limit.
+// Pass the scheduled departure and arrival fare validations for the first and
+// last legs of the transfer sub-journey. A rule without a limit requires no
+// times. For a limited rule, both selected instants must be known and in order.
+func (r FareTransferRule) WithinDurationLimit(firstDeparture, firstArrival, lastDeparture, lastArrival time.Time) bool {
+	if r.DurationLimit == nil {
+		return true
+	}
+	var start, end time.Time
+	switch r.DurationLimitType {
+	case DurationLimitType_DepartureToArrival:
+		start, end = firstDeparture, lastArrival
+	case DurationLimitType_DepartureToDeparture:
+		start, end = firstDeparture, lastDeparture
+	case DurationLimitType_ArrivalToDeparture:
+		start, end = firstArrival, lastDeparture
+	case DurationLimitType_ArrivalToArrival:
+		start, end = firstArrival, lastArrival
+	default:
+		return false
+	}
+	return !start.IsZero() && !end.IsZero() && !end.Before(start) && end.Sub(start) <= time.Duration(*r.DurationLimit)*time.Second
 }
 
 // FareTransferType is how a transfer's cost combines with its legs'. Its
