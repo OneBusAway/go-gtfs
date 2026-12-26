@@ -259,7 +259,11 @@ func normaliseRing(ring [][]float64) ([][2]float64, error) {
 		if len(position) < 2 {
 			return nil, fmt.Errorf("position %v has fewer than 2 coordinates", position)
 		}
-		points = append(points, [2]float64{position[0], position[1]})
+		lon, lat := position[0], position[1]
+		if lon < -180 || lon > 180 || lat < -90 || lat > 90 {
+			return nil, fmt.Errorf("position %v is outside longitude/latitude bounds", position)
+		}
+		points = append(points, [2]float64{lon, lat})
 	}
 	return points, nil
 }
