@@ -80,7 +80,7 @@ func parseTranslations(csv *csv.File) ([]Translation, []warnings.StaticWarning) 
 			continue
 		}
 		key := translationKey{
-			table: t.TableName, field: t.FieldName, language: t.Language, recordID: t.RecordId,
+			table: t.TableName, field: t.FieldName, language: strings.ToLower(t.Language), recordID: t.RecordId,
 			recordSubID: translationRecordSubID(t.TableName, t.RecordSubId), value: t.FieldValue,
 		}
 		if seen[key] {
@@ -114,7 +114,7 @@ type translationKey struct {
 func NewTranslator(translations []Translation) *Translator {
 	t := &Translator{translations: make(map[translationKey]string, len(translations))}
 	for _, tr := range translations {
-		key := translationKey{table: tr.TableName, field: tr.FieldName, language: tr.Language}
+		key := translationKey{table: tr.TableName, field: tr.FieldName, language: strings.ToLower(tr.Language)}
 		if tr.FieldValue != "" {
 			key.value = tr.FieldValue
 		} else {
@@ -156,16 +156,17 @@ type TranslationLookup struct {
 
 // Translate returns the translation that applies to the field in q. A
 // translation selected by record ID takes precedence over one selected by
-// value, as GTFS requires.
+// value. BCP 47 language tags are matched case-insensitively.
 func (t *Translator) Translate(q TranslationLookup) (string, bool) {
-	key := translationKey{table: q.TableName, field: q.FieldName, language: q.Language, recordID: q.RecordId, recordSubID: translationRecordSubID(q.TableName, q.RecordSubId)}
+	language := strings.ToLower(q.Language)
+	key := translationKey{table: q.TableName, field: q.FieldName, language: language, recordID: q.RecordId, recordSubID: translationRecordSubID(q.TableName, q.RecordSubId)}
 	if s, ok := t.translations[key]; ok {
 		return s, true
 	}
 	if q.FieldValue == "" {
 		return "", false
 	}
-	s, ok := t.translations[translationKey{table: q.TableName, field: q.FieldName, language: q.Language, value: q.FieldValue}]
+	s, ok := t.translations[translationKey{table: q.TableName, field: q.FieldName, language: language, value: q.FieldValue}]
 	return s, ok
 }
 

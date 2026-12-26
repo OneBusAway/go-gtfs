@@ -247,3 +247,31 @@ func TestStopTimeTranslationUsesParsedSequence(t *testing.T) {
 		})
 	}
 }
+
+func TestTranslatorMatchesLanguageTagCase(t *testing.T) {
+	parsed := parseTranslationsFeed(t, translationsHeader,
+		"stops,stop_name,fr-CA,Gare centrale,S1,,",
+		"stops,stop_name,FR-ca,Traduction en double,S1,,",
+		"stops,stop_name,fr-CA,Place publique,,,Town Square",
+	)
+	if len(parsed.Translations) != 2 || parsed.Translations[0].Language != "fr-CA" {
+		t.Errorf("translations = %+v, want first spelling and two selectors", parsed.Translations)
+	}
+	if got := warningKinds(parsed.Warnings); len(got) != 1 {
+		t.Errorf("warnings = %v, want one duplicate-selector warning", got)
+	}
+	translator := NewTranslator(parsed.Translations)
+	for _, tc := range []struct {
+		id, value, want string
+	}{
+		{"S1", "Town Square", "Gare centrale"},
+		{"S2", "Town Square", "Place publique"},
+	} {
+		got, ok := translator.Translate(TranslationLookup{
+			TableName: "stops", FieldName: "stop_name", Language: "fr-ca", RecordId: tc.id, FieldValue: tc.value,
+		})
+		if !ok || got != tc.want {
+			t.Errorf("translation of %s = %q, %v, want %q", tc.id, got, ok, tc.want)
+		}
+	}
+}
