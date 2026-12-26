@@ -114,7 +114,7 @@ func main() {
 						return err
 					}
 
-					source, err := journal.NewDirectoryGtfsrtSource(path)
+					source, err := journal.NewDirectoryGtfsrtSourceWithOptions(path, opts)
 					if err != nil {
 						return fmt.Errorf("failed to open %s: %w", path, err)
 					}
