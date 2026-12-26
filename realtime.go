@@ -674,9 +674,8 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	}
 	header := feedMessage.GetHeader()
 	result := Realtime{FeedVersion: header.FeedVersion, Incrementality: header.Incrementality}
-	if t := feedMessage.GetHeader().Timestamp; t != nil {
-		createdAt := time.Unix(int64(*t), 0).In(opts.timezoneOrUTC())
-		result.CreatedAt = createdAt
+	if timestamp := convertOptionalTimestamp(header.Timestamp, opts.timezoneOrUTC()); timestamp != nil {
+		result.CreatedAt = *timestamp
 	}
 
 	entities, entityIndexes := splitEntities(feedMessage.GetEntity())
@@ -1288,7 +1287,8 @@ func buildAlertText(ts *gtfsrt.TranslatedString) []AlertText {
 }
 
 func convertOptionalTimestamp(in *uint64, timezone *time.Location) *time.Time {
-	if in == nil {
+	const lastSecondOfYear9999 = 253402300799 // 9999-12-31T23:59:59Z
+	if in == nil || *in > lastSecondOfYear9999 {
 		return nil
 	}
 	out := time.Unix(int64(*in), 0).In(timezone)
