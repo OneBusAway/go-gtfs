@@ -315,9 +315,8 @@ type Alert struct {
 
 	// IsDeleted is set when the feed entity carrying this alert has
 	// is_deleted = true, so consumers can drop an alert they kept from an
-	// earlier feed. A deleted entity without an alert payload is skipped
-	// like any other entity without a payload: nothing in it says it was
-	// an alert, and the GTFS-realtime spec requires the payload.
+	// earlier feed. Deleted entities with no supported payload are reported
+	// by ID in Realtime.PayloadlessDeletions.
 	IsDeleted bool
 	// HasEffect is set when the feed includes the effect field, even when
 	// its value is UNKNOWN_EFFECT. A missing field also reads as

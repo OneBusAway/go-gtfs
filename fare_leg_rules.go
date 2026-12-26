@@ -137,8 +137,7 @@ func parseTimeframeTimes(rawStart, rawEnd string) (start, end time.Duration, rea
 }
 
 // parseTimeframeTime reads an H:MM:SS or HH:MM:SS time no later than
-// 24:00:00, which GTFS requires here. parseGtfsTimeToDuration alone also
-// accepts "7", "07:00", interior spaces and overflowing hours.
+// 24:00:00, the maximum for timeframes.txt.
 func parseTimeframeTime(raw string) (time.Duration, bool) {
 	trimmed := strings.TrimSpace(raw)
 	parts := strings.Split(trimmed, ":")
