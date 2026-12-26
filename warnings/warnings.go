@@ -65,14 +65,13 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
-type FrequencyOverlappingWindow struct {
-	TripID    string
-	StartTime string
-	EndTime   string
+type StopParentCycle struct {
+	StopID   string
+	ParentID string
 }
 
-func (w FrequencyOverlappingWindow) Error() string {
-	return fmt.Sprintf("frequency %q to %q for trip %q overlaps an earlier window; row ignored", w.StartTime, w.EndTime, w.TripID)
+func (w StopParentCycle) Error() string {
+	return fmt.Sprintf("stop %q has a cyclic parent_station link to %q; link ignored", w.StopID, w.ParentID)
 }
 
 type MissingColumns struct {
@@ -554,6 +553,15 @@ func (w TransferMissingStop) Error() string {
 	return fmt.Sprintf("transfer is missing %s", w.Column)
 }
 
+// TransferInvalidMinimumTime reports a transfer with an unusable minimum duration.
+type TransferInvalidMinimumTime struct {
+	Value string
+}
+
+func (w TransferInvalidMinimumTime) Error() string {
+	return fmt.Sprintf("min_transfer_time must be a non-negative integer, got %q", w.Value)
+}
+
 // TransferInvalidType is raised when a transfers.txt row has a transfer_type
 // that GTFS does not define. Only empty and 0 through 5 are valid. The row is
 // skipped, because reading the value as some other type could change what
@@ -617,6 +625,17 @@ type FrequencyInvalidWindow struct {
 
 func (w FrequencyInvalidWindow) Error() string {
 	return fmt.Sprintf("frequency for trip %q starts at %q and must end after it, got %q", w.TripID, w.StartTime, w.EndTime)
+}
+
+// FrequencyOverlappingWindow reports a frequency window overlapping an earlier one for the trip.
+type FrequencyOverlappingWindow struct {
+	TripID    string
+	StartTime string
+	EndTime   string
+}
+
+func (w FrequencyOverlappingWindow) Error() string {
+	return fmt.Sprintf("frequency %q to %q for trip %q overlaps an earlier window; row ignored", w.StartTime, w.EndTime, w.TripID)
 }
 
 // FrequencyInvalidExactTimes is raised when a frequencies.txt row

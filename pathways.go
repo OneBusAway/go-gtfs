@@ -32,6 +32,21 @@ type Pathway struct {
 	ReversedSignpostedAs string
 }
 
+// TraverseFrom reports the opposite endpoint and directional signage when
+// the pathway permits traversal from stop.
+func (p Pathway) TraverseFrom(stop *Stop) (destination *Stop, sign string, ok bool) {
+	if stop == nil || p.From == nil || p.To == nil {
+		return nil, "", false
+	}
+	if stop == p.From {
+		return p.To, p.SignpostedAs, true
+	}
+	if p.IsBidirectional && stop == p.To {
+		return p.From, p.ReversedSignpostedAs, true
+	}
+	return nil, "", false
+}
+
 // PathwayMode is the kind of a pathway.
 type PathwayMode int32
 
