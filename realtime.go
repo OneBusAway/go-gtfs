@@ -1235,7 +1235,7 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 			if entity.DirectionId == nil {
 				selectorDirection = tripIDOrNil.DirectionID
 			}
-		} else if tripIDOrNil != nil && !tripIDUniquelyIdentifiesTrip(tripIDOrNil) && tripIDOrNil.RouteID != "" {
+		} else if entity.RouteId == nil && tripIDOrNil != nil && !tripIDUniquelyIdentifiesTrip(tripIDOrNil) && tripIDOrNil.RouteID != "" {
 			if _, ok := informedRoutesFromTripIDs[tripIDOrNil.RouteID]; !ok {
 				informedRouteOrder = append(informedRouteOrder, tripIDOrNil.RouteID)
 				informedRoutesFromTripIDs[tripIDOrNil.RouteID] = map[DirectionID]bool{}
@@ -1249,7 +1249,7 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 				informedRoutesFromTripIDs[tripIDOrNil.RouteID][tripIDOrNil.DirectionID] = true
 			}
 		}
-		if entity.RouteId != nil {
+		if entity.RouteId != nil && entity.StopId == nil && !tripIDUniquelyIdentifiesTrip(tripIDOrNil) && entity.DirectionId == nil {
 			informedRoutes[*entity.RouteId] = true
 		}
 
