@@ -1268,6 +1268,10 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 	stopIdToParent := map[string]string{}
 	for csv.NextRow() {
 		stopID := idColumn.Read()
+		if _, exists := stopIdToIndex[stopID]; exists {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.DuplicateStopID{StopID: stopID}))
+			continue
+		}
 		parentStopId := parentStationColumn.Read()
 		rawType := typeColumn.Read()
 		stopType, ok := parseStopType(rawType)

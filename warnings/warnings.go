@@ -319,6 +319,13 @@ func (w TransferMissingTrip) Error() string {
 	return fmt.Sprintf("linked-trip transfer is missing %s", w.Column)
 }
 
+// DuplicateStopID reports a later definition of a stop already read.
+type DuplicateStopID struct{ StopID string }
+
+func (w DuplicateStopID) Error() string {
+	return fmt.Sprintf("duplicate stop_id %q; keeping first stop", w.StopID)
+}
+
 // StopInvalidLocationType is raised when a stops.txt row has a location_type
 // that GTFS does not define. Only empty and 0 through 4 are valid. The stop is
 // kept and read as a stop (location_type 0).

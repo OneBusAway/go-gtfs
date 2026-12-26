@@ -176,6 +176,8 @@ should note:
 - A `location_type` that is not empty or `0` through `4` adds a `StopInvalidLocationType`
   warning. The stop is still kept as `StopType_Stop`, as before. Whitespace around the value is
   ignored, so ` 1` now parses as `StopType_Station`.
+- Repeated stop IDs produce a `DuplicateStopID` warning. The first accepted definition
+  supplies the boarding location and parent station.
 
 ## transfers.txt and upgrading
 
