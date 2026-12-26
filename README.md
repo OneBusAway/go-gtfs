@@ -167,6 +167,7 @@ earlier versions should note:
 
 ## stops.txt and upgrading
 
+- Repeated stop IDs produce a `DuplicateStopID` warning. The first accepted definition supplies the boarding location and parent station.
 The parser reads `location_type` as GTFS defines it. Users upgrading from earlier versions
 should note:
 

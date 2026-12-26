@@ -733,3 +733,10 @@ func (w FrequencyInvalidExactTimes) Error() string {
 		w.Value,
 	)
 }
+
+// DuplicateStopID reports a later definition of a stop already read.
+type DuplicateStopID struct{ StopID string }
+
+func (w DuplicateStopID) Error() string {
+	return fmt.Sprintf("duplicate stop_id %q; keeping first stop", w.StopID)
+}

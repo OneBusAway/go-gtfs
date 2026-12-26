@@ -71,6 +71,7 @@ func TestFlexWarningKindsHaveMessages(t *testing.T) {
 		{LocationGroupDuplicateStop{GroupID: "g", StopID: "s"}, `location group "g" already includes stop "s"; duplicate row ignored`},
 		{FrequencyOverlappingWindow{TripID: "t", StartTime: "08:00:00", EndTime: "09:00:00"}, `frequency "08:00:00" to "09:00:00" for trip "t" overlaps an earlier window; row ignored`},
 		{CalendarInvalidWeekday{ServiceID: "s", Column: "monday", Value: "2"}, `calendar service "s" has invalid monday flag "2"; row ignored`},
+		{DuplicateStopID{StopID: "s"}, `duplicate stop_id "s"; keeping first stop`},
 		{LicenseInvalid{TableName: "stops", Reason: "r"}, `license for table "stops" ignored: r`},
 	} {
 		if got := tc.kind.Error(); got != tc.want {
