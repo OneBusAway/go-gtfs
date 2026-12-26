@@ -2703,6 +2703,15 @@ func parseFrequencies(
 			continue
 		}
 
+		if slices.ContainsFunc(scheduledTripOrNil.Frequencies, func(existing Frequency) bool {
+			return startTimeDuration < existing.EndTime && existing.StartTime < endTimeDuration
+		}) {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.FrequencyOverlappingWindow{
+				TripID: tripID, StartTime: startTime, EndTime: endTime,
+			}))
+			continue
+		}
+
 		exactTimes, valid := parseExactTimes(rawExactTimes)
 		if !valid {
 			w = append(w, warnings.NewStaticWarning(

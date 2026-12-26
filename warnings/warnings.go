@@ -654,6 +654,17 @@ func (w FrequencyInvalidWindow) Error() string {
 	return fmt.Sprintf("frequency for trip %q starts at %q and must end after it, got %q", w.TripID, w.StartTime, w.EndTime)
 }
 
+// FrequencyOverlappingWindow reports a frequency window overlapping an earlier one for the trip.
+type FrequencyOverlappingWindow struct {
+	TripID    string
+	StartTime string
+	EndTime   string
+}
+
+func (w FrequencyOverlappingWindow) Error() string {
+	return fmt.Sprintf("frequency %q to %q for trip %q overlaps an earlier window; row ignored", w.StartTime, w.EndTime, w.TripID)
+}
+
 // FrequencyInvalidExactTimes is raised when a frequencies.txt row
 // contains an unsupported exact_times value. The frequency is kept
 // and exact_times is read as FrequencyBased.
