@@ -170,6 +170,23 @@ func (t *Translator) Translate(q TranslationLookup) (string, bool) {
 	return s, ok
 }
 
+// TranslatePreferred looks for a translation in the requested BCP 47
+// languages, in order. Each preference tries the exact tag, then less
+// specific forms such as fr for fr-CA. If none match, it tries q.Language
+// as an exact default. Record and value selection follow Translate.
+func (t *Translator) TranslatePreferred(q TranslationLookup, preferences ...string) (string, bool) {
+	request := q
+	for _, preference := range preferences {
+		for tag := range languageTagFallbacks(preference) {
+			request.Language = tag
+			if translated, ok := t.Translate(request); ok {
+				return translated, true
+			}
+		}
+	}
+	return t.Translate(q)
+}
+
 // BoardingHeadsign returns the destination displayed at a particular stop
 // time of this trip, in the requested language when available. Pass nil for
 // translator to use the source text.

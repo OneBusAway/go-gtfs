@@ -419,17 +419,17 @@ type AlertText struct {
 }
 
 // SelectAlertText selects the first case-insensitive language match, using
-// preferences in order. Pass the feed's default language last if known.
+// preferences in order. Each preference tries the whole tag, then less
+// specific forms such as fr for fr-CA. Pass the feed's default language last.
 // If none match, an untagged translation takes priority over the first
 // available translation. An empty list has no result.
 func SelectAlertText(texts []AlertText, preferences ...string) (AlertText, bool) {
 	for _, preference := range preferences {
-		if preference == "" {
-			continue
-		}
-		for _, text := range texts {
-			if strings.EqualFold(preference, text.Language) {
-				return text, true
+		for tag := range languageTagFallbacks(preference) {
+			for _, text := range texts {
+				if strings.EqualFold(tag, text.Language) {
+					return text, true
+				}
 			}
 		}
 	}
