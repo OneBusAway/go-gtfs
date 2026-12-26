@@ -65,13 +65,13 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
-type LicenseInvalid struct {
-	TableName string
-	Reason    string
+type StopParentCycle struct {
+	StopID   string
+	ParentID string
 }
 
-func (w LicenseInvalid) Error() string {
-	return fmt.Sprintf("license for table %q ignored: %s", w.TableName, w.Reason)
+func (w StopParentCycle) Error() string {
+	return fmt.Sprintf("stop %q has a cyclic parent_station link to %q; link ignored", w.StopID, w.ParentID)
 }
 
 type MissingColumns struct {
@@ -125,6 +125,16 @@ type FileUnreadable struct {
 
 func (w FileUnreadable) Error() string {
 	return fmt.Sprintf("file could not be fully read: %s", w.Reason)
+}
+
+// LicenseInvalid reports an unusable or duplicate licensing declaration.
+type LicenseInvalid struct {
+	TableName string
+	Reason    string
+}
+
+func (w LicenseInvalid) Error() string {
+	return fmt.Sprintf("license for table %q ignored: %s", w.TableName, w.Reason)
 }
 
 // FeedInfoExtraRow is raised for each feed_info.txt row after the first.
@@ -551,6 +561,15 @@ type TransferMissingStop struct {
 
 func (w TransferMissingStop) Error() string {
 	return fmt.Sprintf("transfer is missing %s", w.Column)
+}
+
+// TransferInvalidMinimumTime reports a transfer with an unusable minimum duration.
+type TransferInvalidMinimumTime struct {
+	Value string
+}
+
+func (w TransferInvalidMinimumTime) Error() string {
+	return fmt.Sprintf("min_transfer_time must be a non-negative integer, got %q", w.Value)
 }
 
 // TransferInvalidType is raised when a transfers.txt row has a transfer_type
