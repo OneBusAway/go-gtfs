@@ -211,6 +211,7 @@ should note:
 
 ## calendar.txt and upgrading
 
+- Weekly service with an end date before its start date produces a `CalendarInvalidRange` warning. Date-specific exceptions for that service still apply.
 - A weekday flag other than `0` or `1` causes the calendar row to be skipped
   with a `CalendarInvalidWeekday` warning. Trips on that service ID are also
   skipped unless `calendar_dates.txt` supplies service dates for it.

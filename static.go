@@ -1712,6 +1712,12 @@ rows:
 			log.Printf("Skipping calendar.txt row because of invalid end_date: %v (service_id %q)", err, serviceId)
 			continue
 		}
+		if endDate.Before(startDate) {
+			w = append(w, warnings.NewStaticWarning(f, warnings.CalendarInvalidRange{
+				ServiceID: serviceId, StartDate: startDateColumn.Read(), EndDate: endDateColumn.Read(),
+			}))
+			continue
+		}
 		service := Service{
 			Id:        serviceId,
 			Monday:    operates[0],

@@ -112,6 +112,13 @@ func (w AgencyMissingValues) Error() string {
 	return fmt.Sprintf("agency %q is missing values %s", w.AgencyID, w.Columns)
 }
 
+// CalendarInvalidRange reports a weekly service row ending before it starts.
+type CalendarInvalidRange struct{ ServiceID, StartDate, EndDate string }
+
+func (w CalendarInvalidRange) Error() string {
+	return fmt.Sprintf("calendar service %q ends on %s before its start on %s", w.ServiceID, w.EndDate, w.StartDate)
+}
+
 // CalendarInvalidWeekday reports a weekday flag outside the allowed values 0 and 1.
 type CalendarInvalidWeekday struct {
 	ServiceID string

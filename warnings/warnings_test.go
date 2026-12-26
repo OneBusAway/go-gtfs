@@ -70,6 +70,7 @@ func TestFlexWarningKindsHaveMessages(t *testing.T) {
 		{LocationDuplicateID{LocationID: "l"}, `location "l" has a duplicate id; feature ignored`},
 		{LocationGroupDuplicateStop{GroupID: "g", StopID: "s"}, `location group "g" already includes stop "s"; duplicate row ignored`},
 		{FrequencyOverlappingWindow{TripID: "t", StartTime: "08:00:00", EndTime: "09:00:00"}, `frequency "08:00:00" to "09:00:00" for trip "t" overlaps an earlier window; row ignored`},
+		{CalendarInvalidRange{ServiceID: "s", StartDate: "20261231", EndDate: "20260101"}, `calendar service "s" ends on 20260101 before its start on 20261231`},
 		{CalendarInvalidWeekday{ServiceID: "s", Column: "monday", Value: "2"}, `calendar service "s" has invalid monday flag "2"; row ignored`},
 		{PlaceIDConflict{ID: "s", OtherFile: constants.StopsFile}, `boarding location "s" is also defined in stops.txt`},
 		{LicenseInvalid{TableName: "stops", Reason: "r"}, `license for table "stops" ignored: r`},
