@@ -938,7 +938,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 					return stream.countStopTimeRows(file, result, stopIdToStop)
 				}
 				if opts.StopTimes == StopTimesStopsOnly {
-					parseTripStops(file, stopIdToStop, result.Trips)
+					parseTripStops(file, result, stopIdToStop)
 					return nil
 				}
 				return parseScheduledStopTimes(file, result, stopIdToStop)
@@ -2100,33 +2100,50 @@ func newStopTimeReader(f *csv.File, refs stopTimeReferences) (*stopTimeReader, [
 	return reader, nil
 }
 
-// read builds the stop time in the current row. It reports false for a row
-// with an invalid stop sequence and, with a warning, for a row that breaks a
-// GTFS-Flex rule.
-func (r *stopTimeReader) read(tripIndex int) (ScheduledStopTime, bool) {
+type stopTimeVisit struct {
+	sequence     int
+	place        stopTimePlace
+	startWindow  *time.Duration
+	endWindow    *time.Duration
+	arrivalRaw   string
+	departureRaw string
+}
+
+// readVisit validates the visit fields shared by full and stops-only parsing.
+func (r *stopTimeReader) readVisit() (stopTimeVisit, bool) {
 	rawStopSequence := r.stopSequenceColumn.Read()
 	stopSequence, err := strconv.Atoi(strings.TrimSpace(rawStopSequence))
 	if err != nil {
 		log.Printf("Skipping stop time because stop_sequence %q is not an integer", rawStopSequence)
-		return ScheduledStopTime{}, false
+		return stopTimeVisit{}, false
 	}
 
 	place, reason := r.refs.resolvePlace(r.stopIDColumn.Read(), r.locationIDColumn.Read(), r.locationGroupIDColumn.Read())
 	if reason != "" {
 		r.warn(warnings.StopTimeInvalidReference{Reason: reason})
-		return ScheduledStopTime{}, false
+		return stopTimeVisit{}, false
 	}
-	// A window cell holding only spaces is empty: the row has no window.
 	startWindow, endWindow, reason := parsePickupDropOffWindow(r.startWindowColumn.Read(), r.endWindowColumn.Read())
 	if reason != "" {
 		r.warn(warnings.StopTimeInvalidWindow{Reason: reason})
-		return ScheduledStopTime{}, false
+		return stopTimeVisit{}, false
 	}
-	windowed := startWindow != nil
 	arrivalRaw := r.arrivalTimeColumn.Read()
 	departureRaw := r.departureTimeColumn.Read()
-	if reason := checkWindowUsage(windowed, place, arrivalRaw, departureRaw); reason != "" {
+	if reason := checkWindowUsage(startWindow != nil, place, arrivalRaw, departureRaw); reason != "" {
 		r.warn(warnings.StopTimeInvalidWindow{Reason: reason})
+		return stopTimeVisit{}, false
+	}
+	return stopTimeVisit{
+		sequence: stopSequence, place: place, startWindow: startWindow, endWindow: endWindow,
+		arrivalRaw: arrivalRaw, departureRaw: departureRaw,
+	}, true
+}
+
+// read builds the stop time for a valid visit in the current row.
+func (r *stopTimeReader) read(tripIndex int) (ScheduledStopTime, bool) {
+	visit, ok := r.readVisit()
+	if !ok {
 		return ScheduledStopTime{}, false
 	}
 	// A booking rule only adds rider information, so an unresolvable id
@@ -2140,12 +2157,12 @@ func (r *stopTimeReader) read(tripIndex int) (ScheduledStopTime, bool) {
 		r.warn(warnings.StopTimeInvalidReference{Reason: reason})
 	}
 
-	arrival, departure, arrivalInvalid, departureInvalid := parseArrivalDeparture(arrivalRaw, departureRaw)
+	arrival, departure, arrivalInvalid, departureInvalid := parseArrivalDeparture(visit.arrivalRaw, visit.departureRaw)
 	if arrivalInvalid {
-		r.warn(warnings.StopTimeInvalidTime{Column: "arrival_time", Value: arrivalRaw})
+		r.warn(warnings.StopTimeInvalidTime{Column: "arrival_time", Value: visit.arrivalRaw})
 	}
 	if departureInvalid {
-		r.warn(warnings.StopTimeInvalidTime{Column: "departure_time", Value: departureRaw})
+		r.warn(warnings.StopTimeInvalidTime{Column: "departure_time", Value: visit.departureRaw})
 	}
 	shapeDistTraveled := parseFiniteFloat64(r.shapeDistanceTraveledColumn.Read())
 	if shapeDistTraveled != nil {
@@ -2153,23 +2170,23 @@ func (r *stopTimeReader) read(tripIndex int) (ScheduledStopTime, bool) {
 	}
 	route := r.refs.trips[tripIndex].Route
 	stopTime := ScheduledStopTime{
-		Stop:                  place.stop,
+		Stop:                  visit.place.stop,
 		Headsign:              r.headsigns.intern(r.stopHeadsignColumn.Read()),
 		ArrivalTime:           arrival,
 		DepartureTime:         departure,
-		StopSequence:          stopSequence,
+		StopSequence:          visit.sequence,
 		PickupType:            parsePickupDropOffPolicyOrYes(r.pickupTypeColumn.Read()),
 		DropOffType:           parsePickupDropOffPolicyOrYes(r.dropOffTypeColumn.Read()),
 		ContinuousPickup:      continuousStopPolicy(r.continuousPickupColumn.Read(), route.ContinuousPickup),
 		ContinuousDropOff:     continuousStopPolicy(r.continuousDropOffColumn.Read(), route.ContinuousDropOff),
 		ShapeDistanceTraveled: shapeDistTraveled,
 		// A windowed record has no exact time whatever timepoint says.
-		ExactTimes: !windowed && strings.TrimSpace(r.timepointColumn.ReadOr("1")) != "0",
+		ExactTimes: visit.startWindow == nil && strings.TrimSpace(r.timepointColumn.ReadOr("1")) != "0",
 		Flex: newFlexStopTime(FlexStopTime{
-			Location:                 place.location,
-			LocationGroup:            place.group,
-			StartPickupDropOffWindow: startWindow,
-			EndPickupDropOffWindow:   endWindow,
+			Location:                 visit.place.location,
+			LocationGroup:            visit.place.group,
+			StartPickupDropOffWindow: visit.startWindow,
+			EndPickupDropOffWindow:   visit.endWindow,
 			PickupBookingRule:        pickupRule,
 			DropOffBookingRule:       dropOffRule,
 			SafeDurationFactor:       parseFiniteFloat64(r.safeDurationFactorColumn.Read()),
@@ -2225,22 +2242,18 @@ type stopVisit struct {
 // rows without a known stop (including every GTFS-Flex location or location
 // group row) are dropped. stop_id is optional because a feed with only Flex
 // service may leave it out.
-func parseTripStops(csv *csv.File, stopIdToStop map[string]*Stop, trips []ScheduledTrip) {
-	stopIDColumn := csv.OptionalColumn("stop_id")
-	stopSequenceColumn := csv.RequiredColumn("stop_sequence")
-	tripIDColumn := csv.RequiredColumn("trip_id")
-	if err := csv.MissingRequiredColumns(); err != nil {
-		fmt.Println(err)
+func parseTripStops(csv *csv.File, static *Static, stopIdToStop map[string]*Stop) {
+	refs := newStopTimeReferences(static, stopIdToStop)
+	reader, missing := newStopTimeReader(csv, refs)
+	if missing != nil {
+		fmt.Println(missing)
 		return
 	}
+	reader.discardWarnings = true
 
-	visitsByTrip := readTripRows(csv, tripIDColumn, len(trips), tripIndexByID(trips), func(_ int) (stopVisit, bool) {
-		stopSequence, err := strconv.Atoi(strings.TrimSpace(stopSequenceColumn.Read()))
-		if err != nil {
-			return stopVisit{}, false
-		}
-		stop := stopIdToStop[stopIDColumn.Read()]
-		return stopVisit{sequence: stopSequence, stop: stop}, stop != nil
+	visitsByTrip := readTripRows(csv, reader.tripIDColumn, len(static.Trips), refs.tripIndexes, func(_ int) (stopVisit, bool) {
+		visit, ok := reader.readVisit()
+		return stopVisit{sequence: visit.sequence, stop: visit.place.stop}, ok && visit.place.stop != nil
 	})
 	for i, visits := range visitsByTrip {
 		if len(visits) == 0 {
@@ -2253,7 +2266,7 @@ func parseTripStops(csv *csv.File, stopIdToStop map[string]*Stop, trips []Schedu
 		for j := range visits {
 			tripStops[j] = visits[j].stop
 		}
-		trips[i].Stops = tripStops
+		static.Trips[i].Stops = tripStops
 		visitsByTrip[i] = nil
 	}
 }
