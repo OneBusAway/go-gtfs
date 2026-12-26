@@ -68,14 +68,7 @@ func (e extension) updateTripOrVehicle(entity tripOrVehicle) bool {
 	nyctTripDesc, _ := extendedEvent.(*gtfsrt.NyctTripDescriptor)
 
 	if nyctTripDesc.GetIsAssigned() {
-		id := nyctTripDesc.GetTrainId()
-		if id == "" {
-			// TODO: slog
-			fmt.Printf("assigned trip %s has no train ID", tripDesc.GetTripId())
-		}
-		setVehicleDescriptor(entity, &gtfsrt.VehicleDescriptor{
-			Id: &id,
-		})
+		setTrainID(entity, nyctTripDesc.GetTrainId())
 	}
 
 	directionIDNorth := uint32(0)
@@ -98,20 +91,22 @@ func (e extension) updateTripOrVehicle(entity tripOrVehicle) bool {
 	return nyctTripDesc.GetIsAssigned()
 }
 
-func setVehicleDescriptor(entity tripOrVehicle, vehicleDesc *gtfsrt.VehicleDescriptor) {
-	switch t := entity.(type) {
+func setTrainID(entity tripOrVehicle, id string) {
+	var descriptor **gtfsrt.VehicleDescriptor
+	switch e := entity.(type) {
 	case *gtfsrt.TripUpdate:
-		if t.Vehicle != nil {
-			// TODO: slog
-			fmt.Printf("overwriting vehicle descriptor on trip update %s", t.GetTrip().GetTripId())
-		}
-		t.Vehicle = vehicleDesc
+		descriptor = &e.Vehicle
 	case *gtfsrt.VehiclePosition:
-		if t.Vehicle != nil {
-			// TODO: slog
-			fmt.Printf("overwriting vehicle descriptor on vehicle position %v", t.GetVehicle())
-		}
-		t.Vehicle = vehicleDesc
+		descriptor = &e.Vehicle
+	default:
+		return
+	}
+	if *descriptor == nil {
+		*descriptor = &gtfsrt.VehicleDescriptor{}
+	}
+	// A descriptor signals assignment even when NYCT omits the train ID.
+	if id != "" {
+		(*descriptor).Id = &id
 	}
 }
 
