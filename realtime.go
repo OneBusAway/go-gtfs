@@ -66,9 +66,10 @@ type RealtimeStopEntity struct {
 	Stop      *gtfsrt.Stop
 }
 
-// RealtimeTripModification is a detour payload and its feed entity ID.
+// RealtimeTripModification is a detour payload and its feed entity metadata.
 type RealtimeTripModification struct {
 	EntityID     string
+	IsDeleted    bool
 	Modification *gtfsrt.TripModifications
 }
 
@@ -720,6 +721,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		if modification := entity.GetTripModifications(); modification != nil {
 			result.TripModifications = append(result.TripModifications, RealtimeTripModification{
 				EntityID:     entity.GetId(),
+				IsDeleted:    entity.GetIsDeleted(),
 				Modification: modification,
 			})
 			continue

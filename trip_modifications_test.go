@@ -1,6 +1,7 @@
 package gtfs_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -53,5 +54,31 @@ func TestRealtimeModifiedTrips(t *testing.T) {
 	}
 	if len(got.Vehicles) != 1 || got.Vehicles[0].Trip == nil || got.Vehicles[0].Trip.ID != got.Trips[0].ID {
 		t.Fatalf("position is not linked to trip-a: %+v", got.Vehicles)
+	}
+}
+
+func TestRealtimeTripModificationDeletion(t *testing.T) {
+	header := &gtfsrt.FeedHeader{
+		GtfsRealtimeVersion: proto.String("2.0"),
+		Incrementality:      gtfsrt.FeedHeader_DIFFERENTIAL.Enum(),
+	}
+	detour := &gtfsrt.TripModifications{ServiceDates: []string{"20261225"}}
+	got := testutil.MustParse(t, header, []*gtfsrt.FeedEntity{
+		{Id: proto.String("active"), TripModifications: detour},
+		{Id: proto.String("retired"), IsDeleted: proto.Bool(true), TripModifications: detour},
+		{Id: proto.String("payloadless"), IsDeleted: proto.Bool(true)},
+	}, nil)
+
+	if len(got.TripModifications) != 2 {
+		t.Fatalf("expected two detour payloads, got %v", got.TripModifications)
+	}
+	for i, wantID := range []string{"active", "retired"} {
+		entry := got.TripModifications[i]
+		if entry.EntityID != wantID || entry.IsDeleted != (i == 1) || !proto.Equal(entry.Modification, detour) {
+			t.Errorf("unexpected detour metadata for %s: %+v", wantID, entry)
+		}
+	}
+	if !slices.Equal(got.PayloadlessDeletions, []string{"payloadless"}) {
+		t.Errorf("unexpected payloadless deletions: %v", got.PayloadlessDeletions)
 	}
 }
