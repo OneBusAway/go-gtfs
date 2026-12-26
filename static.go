@@ -1014,7 +1014,37 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 		table.PostProcess()
 		result.Warnings = append(result.Warnings, w...)
 	}
+	result.Warnings = append(result.Warnings, placeIDConflicts(result, stopIdToStop)...)
 	return result, nil
+}
+
+// placeIDConflicts checks the namespace shared by stops, Flex polygons and
+// location groups. References already resolved using their table remain usable.
+func placeIDConflicts(feed *Static, stops map[string]*Stop) []warnings.StaticWarning {
+	if len(feed.Locations) == 0 && len(feed.LocationGroups) == 0 {
+		return nil
+	}
+	var found []warnings.StaticWarning
+	zones := make(map[string]bool, len(feed.Locations))
+	for _, zone := range feed.Locations {
+		zones[zone.Id] = true
+		if stops[zone.Id] != nil {
+			found = append(found, warnings.NewFileWarning(constants.LocationsGeoJSONFile, warnings.PlaceIDConflict{ID: zone.Id, OtherFile: constants.StopsFile}))
+		}
+	}
+	for _, group := range feed.LocationGroups {
+		var other constants.StaticFile
+		switch {
+		case stops[group.Id] != nil:
+			other = constants.StopsFile
+		case zones[group.Id]:
+			other = constants.LocationsGeoJSONFile
+		default:
+			continue
+		}
+		found = append(found, warnings.NewFileWarning(constants.LocationGroupsFile, warnings.PlaceIDConflict{ID: group.Id, OtherFile: other}))
+	}
+	return found
 }
 
 func openCsvFile(file constants.StaticFile, zipFile *zip.File) (*csv.File, error) {
