@@ -476,7 +476,8 @@ func (f Frequency) ExactDepartures() iter.Seq[time.Duration] {
 //
 // Fields that GTFS marks conditionally required are pointers and stay nil when
 // the feed omits them; real feeds do omit them, and consumers decide how to
-// treat the gap.
+// treat the gap. An invalid prior notice duration on a same-day rule is also
+// cleared to nil, with a BookingRuleInvalid warning.
 type BookingRule struct {
 	Id                     string
 	Type                   BookingType
