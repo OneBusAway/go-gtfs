@@ -70,6 +70,7 @@ type GtfsrtSource interface {
 }
 
 type DirectoryGtfsrtSource struct {
+	opts      gtfs.ParseRealtimeOptions
 	baseDir   string
 	fileNames []string
 	startLen  int
@@ -77,12 +78,21 @@ type DirectoryGtfsrtSource struct {
 }
 
 func NewDirectoryGtfsrtSource(baseDir string) (*DirectoryGtfsrtSource, error) {
+	return NewDirectoryGtfsrtSourceWithOptions(baseDir, gtfs.ParseRealtimeOptions{
+		Extension: nycttrips.Extension(nycttrips.ExtensionOpts{FilterStaleUnassignedTrips: true}),
+	})
+}
+
+// NewDirectoryGtfsrtSourceWithOptions reads archived messages with the supplied
+// parser options. Zero options process a standard GTFS-Realtime feed in UTC.
+func NewDirectoryGtfsrtSourceWithOptions(baseDir string, opts gtfs.ParseRealtimeOptions) (*DirectoryGtfsrtSource, error) {
 	files, err := os.ReadDir(baseDir)
 	if err != nil {
 		return nil, err
 	}
 	source := &DirectoryGtfsrtSource{
 		baseDir: baseDir,
+		opts:    opts,
 		t:       time.Now(),
 	}
 	for _, file := range files {
@@ -106,13 +116,7 @@ func (s *DirectoryGtfsrtSource) Next() *gtfs.Realtime {
 			// log.Printf("Failed to read %s: %s", filePath, err)
 			continue
 		}
-		extension := nycttrips.Extension(nycttrips.ExtensionOpts{
-			FilterStaleUnassignedTrips:        true,
-			PreserveMTrainPlatformsInBushwick: false,
-		})
-		result, err := gtfs.ParseRealtime(b, &gtfs.ParseRealtimeOptions{
-			Extension: extension,
-		})
+		result, err := gtfs.ParseRealtime(b, &s.opts)
 		if err != nil {
 			// TODO: debug logging
 			// log.Printf("Failed to parse %s as a GTFS Realtime message: %s", filePath, err)
