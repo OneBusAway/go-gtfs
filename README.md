@@ -137,6 +137,7 @@ and whether the parser reads it. Please report gaps in this repository's [issues
 | [translations.txt](https://gtfs.org/documentation/schedule/reference/#translationstxt)                 | ✅         | Optional                |                                                                                                                                                                                                                      |
 | [feed_info.txt](https://gtfs.org/documentation/schedule/reference/#feed_infotxt)                       | ✅         | Conditionally Required  |                                                                                                                                                                                                                      |
 | [attributions.txt](https://gtfs.org/documentation/schedule/reference/#attributionstxt)                 | ✅         | Optional                |                                                                                                                                                                                                                      |
+| [licenses.txt](https://gtfs.org/documentation/schedule/reference/#licensestxt) | ✅ | Optional | Feed and table license declarations |
 
 ## GTFS-Flex and upgrading
 

@@ -138,6 +138,16 @@ func (w FileUnreadable) Error() string {
 	return fmt.Sprintf("file could not be fully read: %s", w.Reason)
 }
 
+// LicenseInvalid reports an unusable or duplicate licensing declaration.
+type LicenseInvalid struct {
+	TableName string
+	Reason    string
+}
+
+func (w LicenseInvalid) Error() string {
+	return fmt.Sprintf("license for table %q ignored: %s", w.TableName, w.Reason)
+}
+
 // FeedInfoExtraRow is raised for each feed_info.txt row after the first.
 // GTFS allows one row. The extra rows are ignored.
 type FeedInfoExtraRow struct{}

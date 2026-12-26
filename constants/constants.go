@@ -28,6 +28,7 @@ const (
 	LocationGroupsFile     StaticFile = "location_groups.txt"
 	LocationGroupStopsFile StaticFile = "location_group_stops.txt"
 	LevelsFile             StaticFile = "levels.txt"
+	LicensesFile           StaticFile = "licenses.txt"
 	LocationsGeoJSONFile   StaticFile = "locations.geojson"
 	NetworksFile           StaticFile = "networks.txt"
 	PathwaysFile           StaticFile = "pathways.txt"

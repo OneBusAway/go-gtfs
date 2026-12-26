@@ -71,6 +71,9 @@ type Static struct {
 	// lacks a required column or has no data row that can be read.
 	FeedInfo *FeedInfo
 
+	// Licenses contains the usable declarations in licenses.txt.
+	Licenses []License
+
 	// Warnings raised during GTFS static parsing.
 	Warnings []warnings.StaticWarning
 }
@@ -585,6 +588,17 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 				}
 				return
 			},
+		},
+		{
+			File: constants.LicensesFile,
+			Action: func(file *csv.File) (w []warnings.StaticWarning) {
+				result.Licenses, w = parseLicenses(file)
+				return
+			},
+			Optional: true,
+			// A partial set of table overrides could make the default
+			// declaration appear to apply to a differently licensed table.
+			Discard: func() { result.Licenses = nil },
 		},
 		{
 			File: constants.FeedInfoFile,
