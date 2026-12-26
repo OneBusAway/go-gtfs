@@ -26,8 +26,9 @@ func TestInterpolateStopTimes_Normal(t *testing.T) {
 		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime},
 		{StopSequence: 4, ArrivalTime: dur("08:30:00"), DepartureTime: dur("08:35:00"), ExactTimes: true},
 	}
-	wantArr := []time.Duration{dur("08:00:00"), dur("08:10:00"), dur("08:20:00"), dur("08:30:00")}
-	wantDep := []time.Duration{dur("08:05:00"), dur("08:15:00"), dur("08:25:00"), dur("08:35:00")}
+	// Evenly spaced from the 08:05 departure to the 08:30 arrival.
+	wantArr := []time.Duration{dur("08:00:00"), dur("08:13:20"), dur("08:21:40"), dur("08:30:00")}
+	wantDep := []time.Duration{dur("08:05:00"), dur("08:13:20"), dur("08:21:40"), dur("08:35:00")}
 	wantTimePoint := []bool{true, false, false, true}
 
 	got := interpolateStopTimes(st)
@@ -114,8 +115,9 @@ func TestInterpolateStopTimesByShapeDist_Normal(t *testing.T) {
 		{StopSequence: 3, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(7.0)},
 		{StopSequence: 4, ArrivalTime: dur("08:30:00"), DepartureTime: dur("08:35:00"), ShapeDistanceTraveled: ptr(10.5), ExactTimes: true},
 	}
-	wantArr := []time.Duration{dur("08:00:00"), dur("08:10:00"), dur("08:20:00"), dur("08:30:00")}
-	wantDep := []time.Duration{dur("08:05:00"), dur("08:15:00"), dur("08:25:00"), dur("08:35:00")}
+	// Evenly spaced from the 08:05 departure to the 08:30 arrival.
+	wantArr := []time.Duration{dur("08:00:00"), dur("08:13:20"), dur("08:21:40"), dur("08:30:00")}
+	wantDep := []time.Duration{dur("08:05:00"), dur("08:13:20"), dur("08:21:40"), dur("08:35:00")}
 	wantTimePoint := []bool{true, false, false, true}
 
 	got := interpolateStopTimesByShapeDist(st)
@@ -479,6 +481,40 @@ func TestInterpolateStopTimesByShapeDist_RequiresStrictlyIncreasingDistances(t *
 						"stop %d departure = %v, want %v",
 						i+1, got[i].DepartureTime, want,
 					)
+				}
+			}
+		})
+	}
+}
+
+func TestInterpolate_DwellAtTimedStopStaysThere(t *testing.T) {
+	// The vehicle waits 20 minutes at stop 3, so an untimed stop before it must
+	// be left before 08:10, and one after it can't be reached before 08:30.
+	for _, tc := range []struct {
+		desc        string
+		byShapeDist bool
+		want2       string
+		want4       string
+	}{
+		{desc: "even", byShapeDist: false, want2: "08:05:00", want4: "08:35:00"},
+		{desc: "by shape distance", byShapeDist: true, want2: "08:08:00", want4: "08:32:00"},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			got := interpolateTimedStopTimes([]ScheduledStopTime{
+				{StopSequence: 1, ArrivalTime: dur("08:00:00"), DepartureTime: dur("08:00:00"), ShapeDistanceTraveled: ptr(0.0)},
+				{StopSequence: 2, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(8.0)},
+				{StopSequence: 3, ArrivalTime: dur("08:10:00"), DepartureTime: dur("08:30:00"), ShapeDistanceTraveled: ptr(10.0)},
+				{StopSequence: 4, ArrivalTime: missingTime, DepartureTime: missingTime, ShapeDistanceTraveled: ptr(12.0)},
+				{StopSequence: 5, ArrivalTime: dur("08:40:00"), DepartureTime: dur("08:40:00"), ShapeDistanceTraveled: ptr(20.0)},
+			}, tc.byShapeDist)
+			for i, want := range map[int]string{1: tc.want2, 3: tc.want4} {
+				if !almostEq(got[i].ArrivalTime, dur(want)) || !almostEq(got[i].DepartureTime, dur(want)) {
+					t.Errorf("stop %d = %v/%v, want %s", i+1, got[i].ArrivalTime, got[i].DepartureTime, want)
+				}
+			}
+			for i := 1; i < len(got); i++ {
+				if got[i].ArrivalTime < got[i-1].DepartureTime {
+					t.Errorf("stop %d arrival %v is before stop %d departure %v", i+1, got[i].ArrivalTime, i, got[i-1].DepartureTime)
 				}
 			}
 		})

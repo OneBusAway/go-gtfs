@@ -9,105 +9,72 @@ import (
 // interpolation can distinguish an untimed stop from a 00:00:00 timepoint.
 const missingTime = time.Duration(-1)
 
-// interpolateStopTimes fills missing arrival or departure times evenly. It
-// modifies times in place and returns it, or nil when times is empty.
+// interpolateStopTimes fills missing times evenly; see fillGaps. It modifies
+// times in place and returns it, or nil when times is empty.
 func interpolateStopTimes(times []ScheduledStopTime) []ScheduledStopTime {
-	result := times
-	n := len(result)
-	if n == 0 {
-		return nil
-	}
-
-	// Interpolate Arrival and Departure separately
-	for tType := 0; tType < 2; tType++ {
-		// tType: 0 = ArrivalTime, 1 = DepartureTime
-		i := 0
-		for i < n {
-			// Find the next known time
-			if getTime(&result[i], tType) == missingTime {
-				// Start of missing segment
-				startIdx := i - 1
-				startTime := time.Duration(0)
-				if startIdx >= 0 {
-					startTime = getTime(&result[startIdx], tType)
-				}
-				// Find end of missing segment
-				endIdx := i
-				for endIdx < n && getTime(&result[endIdx], tType) == missingTime {
-					endIdx++
-				}
-				endTime := time.Duration(0)
-				if endIdx < n {
-					endTime = getTime(&result[endIdx], tType)
-				}
-				intervals := endIdx - startIdx
-				if startIdx >= 0 && endIdx < n && endTime >= startTime && intervals > 0 {
-					delta := (endTime - startTime) / time.Duration(intervals)
-					for j := 1; j < intervals; j++ {
-						setTime(&result[startIdx+j], tType, startTime+time.Duration(j)*delta)
-					}
-				}
-				i = endIdx
-			} else {
-				i++
-			}
-		}
-	}
-	return result
+	return fillGaps(times, false)
 }
 
-// interpolateStopTimesByShapeDist fills missing arrival/departure times using
-// shape_dist_traveled as the weight. A gap in which any record (including the
-// two bounding timed records) has no distance falls back to even
-// interpolation for that gap. It modifies times in place and returns it, or
-// nil when times is empty.
+// interpolateStopTimesByShapeDist fills missing times using
+// shape_dist_traveled as the weight; see fillGaps. A gap in which any record
+// (including the two bounding timed records) has no distance falls back to
+// even interpolation for that gap. It modifies times in place and returns it,
+// or nil when times is empty.
 func interpolateStopTimesByShapeDist(times []ScheduledStopTime) []ScheduledStopTime {
-	result := times
-	n := len(result)
+	return fillGaps(times, true)
+}
+
+// fillGaps gives each untimed stop between two timed ones a time between the
+// departure from the one before and the arrival at the one after. The stop's
+// arrival and departure are both that time, so a dwell at a timed stop isn't
+// spread over its neighbors, where a departure could end up later than the
+// arrival at the next stop. Untimed stops at either end of the trip, or
+// between times that decrease, stay missing.
+func fillGaps(times []ScheduledStopTime, byShapeDist bool) []ScheduledStopTime {
+	n := len(times)
 	if n == 0 {
 		return nil
 	}
-
-	for tType := 0; tType < 2; tType++ {
-		i := 0
-		for i < n {
-			if getTime(&result[i], tType) != missingTime {
-				i++
-				continue
+	for i := 0; i < n; {
+		if !isUntimed(&times[i]) {
+			i++
+			continue
+		}
+		startIdx, endIdx := i-1, i
+		for endIdx < n && isUntimed(&times[endIdx]) {
+			endIdx++
+		}
+		i = endIdx
+		if startIdx < 0 || endIdx >= n {
+			continue
+		}
+		startTime, endTime := times[startIdx].DepartureTime, times[endIdx].ArrivalTime
+		if endTime < startTime {
+			continue
+		}
+		intervals := endIdx - startIdx
+		var dists []float64
+		weighted := false
+		if byShapeDist {
+			dists, weighted = gapShapeDistances(times[startIdx : endIdx+1])
+		}
+		for j := 1; j < intervals; j++ {
+			t := startTime + time.Duration(j)*((endTime-startTime)/time.Duration(intervals))
+			if weighted {
+				w := (dists[j] - dists[0]) / (dists[intervals] - dists[0])
+				t = startTime + time.Duration(float64(endTime-startTime)*w)
 			}
-			startIdx := i - 1
-			endIdx := i
-			for endIdx < n && getTime(&result[endIdx], tType) == missingTime {
-				endIdx++
-			}
-			intervals := endIdx - startIdx
-			if startIdx < 0 || endIdx >= n || intervals <= 0 {
-				i = endIdx
-				continue
-			}
-			startTime := getTime(&result[startIdx], tType)
-			endTime := getTime(&result[endIdx], tType)
-			if endTime < startTime {
-				i = endIdx
-				continue
-			}
-			dists, ok := gapShapeDistances(result[startIdx : endIdx+1])
-			if ok {
-				span := dists[intervals] - dists[0]
-				for j := 1; j < intervals; j++ {
-					w := (dists[j] - dists[0]) / span
-					setTime(&result[startIdx+j], tType, startTime+time.Duration(float64(endTime-startTime)*w))
-				}
-			} else {
-				delta := (endTime - startTime) / time.Duration(intervals)
-				for j := 1; j < intervals; j++ {
-					setTime(&result[startIdx+j], tType, startTime+time.Duration(j)*delta)
-				}
-			}
-			i = endIdx
+			times[startIdx+j].ArrivalTime = t
+			times[startIdx+j].DepartureTime = t
 		}
 	}
-	return result
+	return times
+}
+
+// isUntimed reports whether a stop time has neither an arrival nor a
+// departure. parseArrivalDeparture never leaves only one of them missing.
+func isUntimed(stopTime *ScheduledStopTime) bool {
+	return stopTime.ArrivalTime == missingTime && stopTime.DepartureTime == missingTime
 }
 
 // gapShapeDistances returns the shape distances of every record in gap, or
@@ -131,21 +98,6 @@ func gapShapeDistances(gap []ScheduledStopTime) ([]float64, bool) {
 		}
 	}
 	return dists, true
-}
-
-// Helpers to get/set arrival/departure by index
-func getTime(stop *ScheduledStopTime, tType int) time.Duration {
-	if tType == 0 {
-		return stop.ArrivalTime
-	}
-	return stop.DepartureTime
-}
-func setTime(stop *ScheduledStopTime, tType int, t time.Duration) {
-	if tType == 0 {
-		stop.ArrivalTime = t
-	} else {
-		stop.DepartureTime = t
-	}
 }
 
 // interpolateTimedStopTimes fills in missing arrival/departure times on the
