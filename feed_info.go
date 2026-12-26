@@ -20,7 +20,8 @@ type FeedInfo struct {
 	// StartDate and EndDate bound the period of complete and reliable
 	// schedule data, in the first agency's timezone. Each is midnight at the
 	// start of its day, and both days are included, so service runs through
-	// the whole of EndDate's day. Nil when not given or not a valid date.
+	// the whole of EndDate's day. A missing or invalid date is nil.
+	// Both dates are nil when EndDate is before StartDate.
 	StartDate    *time.Time
 	EndDate      *time.Time
 	Version      string
@@ -74,6 +75,10 @@ func parseFeedInfo(csv *csv.File, timezone *time.Location) (*FeedInfo, []warning
 			Version:         versionColumn.Read(),
 			ContactEmail:    contactEmailColumn.Read(),
 			ContactUrl:      contactUrlColumn.Read(),
+		}
+		if info.StartDate != nil && info.EndDate != nil && info.EndDate.Before(*info.StartDate) {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.FeedInfoInvertedDates{}))
+			info.StartDate, info.EndDate = nil, nil
 		}
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
 			w = append(w, warnings.NewStaticWarning(csv, warnings.FeedInfoMissingValues{Columns: missingKeys}))

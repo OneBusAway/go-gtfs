@@ -156,6 +156,14 @@ func (w FeedInfoInvalidDate) Error() string {
 	return fmt.Sprintf("feed info %s %q is not a YYYYMMDD date", w.Column, w.Value)
 }
 
+// FeedInfoInvertedDates reports a coverage end date before the start date.
+type FeedInfoInvertedDates struct {
+}
+
+func (w FeedInfoInvertedDates) Error() string {
+	return "feed_end_date is before feed_start_date; both bounds read as unset"
+}
+
 // StopTimeInvalidReference is raised when a stop_times.txt row does not
 // reference exactly one of stop_id, location_id and location_group_id, or
 // references an id (including a booking rule id) that does not resolve.
