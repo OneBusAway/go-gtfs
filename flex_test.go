@@ -833,3 +833,40 @@ func TestScheduledStopTime_BookingRuleAloneIsNotFlex(t *testing.T) {
 		t.Error("a timed stop row with only a booking rule is neither flex nor windowed")
 	}
 }
+
+func TestStopsOnlySkipsInvalidFlexStopVisits(t *testing.T) {
+	feed := newFlexZipBuilder().add(
+		"stop_times.txt",
+		"trip_id,stop_sequence,stop_id,location_id,arrival_time,departure_time,start_pickup_drop_off_window,end_pickup_drop_off_window",
+		"trip_id,1,stop_1,,08:00:00,08:00:00,,",
+		"trip_id,2,stop_2,zone_a,,,08:30:00,09:30:00",
+		"trip_id,3,stop_2,,08:10:00,08:10:00,08:00:00,09:00:00",
+		"trip_id,4,stop_2,,,,08:30:00,09:30:00",
+	).build()
+	full, err := ParseStatic(feed, ParseStaticOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := ParseStatic(feed, ParseStaticOptions{StopTimes: StopTimesStopsOnly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(full.Trips) != 1 || len(projected.Trips) != 1 {
+		t.Fatal("expected one trip in each parse mode")
+	}
+	var want, got []string
+	for _, visit := range full.Trips[0].StopTimes {
+		if visit.Stop != nil {
+			want = append(want, visit.Stop.Id)
+		}
+	}
+	for _, stop := range projected.Trips[0].Stops {
+		got = append(got, stop.Id)
+	}
+	if diff := cmp.Diff([]string{"stop_1", "stop_2"}, want); diff != "" {
+		t.Errorf("full stop visits (-want +got): %s", diff)
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("stops-only visits differ from the full parse (-want +got): %s", diff)
+	}
+}
