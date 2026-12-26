@@ -51,6 +51,50 @@ func TestRealtimeKeepsNewestVehiclePositionAndTrip(t *testing.T) {
 	}
 }
 
+// Metro Transit's feed lists a bus again for its next trip, at (0, 0) and with
+// no timestamp.
+func TestRealtimeKeepsTimestampedPositionOverUntimestamped(t *testing.T) {
+	const stamp = 1_800_000_000
+	current := &gtfsrt.FeedEntity{
+		Id: ptr("current"),
+		Vehicle: &gtfsrt.VehiclePosition{
+			Vehicle:   &gtfsrt.VehicleDescriptor{Id: ptr("1300")},
+			Trip:      &gtfsrt.TripDescriptor{TripId: ptr("current-trip")},
+			Position:  &gtfsrt.Position{Latitude: ptr(float32(44.98)), Longitude: ptr(float32(-93.27))},
+			Timestamp: ptr(uint64(stamp)),
+		},
+	}
+	next := &gtfsrt.FeedEntity{
+		Id: ptr("next"),
+		Vehicle: &gtfsrt.VehiclePosition{
+			Vehicle:  &gtfsrt.VehicleDescriptor{Id: ptr("1300"), Label: ptr("Bus 1300")},
+			Trip:     &gtfsrt.TripDescriptor{TripId: ptr("next-trip")},
+			Position: &gtfsrt.Position{Latitude: ptr(float32(0)), Longitude: ptr(float32(0))},
+		},
+	}
+	forEachOrder([]*gtfsrt.FeedEntity{current, next}, func(entities []*gtfsrt.FeedEntity) {
+		t.Run(entities[0].GetId()+" first", func(t *testing.T) {
+			feed := testutil.MustParse(t, nil, entities, nil)
+			if len(feed.Vehicles) != 1 {
+				t.Fatalf("got %d vehicles, want 1", len(feed.Vehicles))
+			}
+			vehicle := feed.Vehicles[0]
+			if vehicle.Timestamp == nil || vehicle.Timestamp.Unix() != stamp {
+				t.Errorf("timestamp = %v, want %d", vehicle.Timestamp, stamp)
+			}
+			if vehicle.Position == nil || *vehicle.Position.Latitude != 44.98 {
+				t.Errorf("position = %+v, want the timestamped one", vehicle.Position)
+			}
+			if got := vehicle.GetTrip().ID.ID; got != "current-trip" {
+				t.Errorf("trip = %q, want current-trip", got)
+			}
+			if got := vehicle.GetID().Label; got != "Bus 1300" {
+				t.Errorf("label = %q, want the one from the other report", got)
+			}
+		})
+	})
+}
+
 func TestRealtimeFillsNewestVehicleDescriptorFromOlderPositions(t *testing.T) {
 	type report struct {
 		stamp        uint64

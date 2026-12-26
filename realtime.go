@@ -706,7 +706,9 @@ func timestampedTripKey(entity *gtfsrt.FeedEntity, opts *ParseRealtimeOptions) (
 // skipOlderVehiclePositions drops positions superseded by another report
 // for the same vehicle in this feed before trips and vehicles are linked.
 // Their descriptors still fill in what the newest report leaves blank.
-// Untimestamped reports and timestamp ties retain feed order.
+// A report without a timestamp counts as the oldest: some feeds list a vehicle
+// again for its next trip, at (0, 0) and with no timestamp. Timestamp ties
+// retain feed order.
 func skipOlderVehiclePositions(entities []*gtfsrt.FeedEntity, skip []bool) {
 	// The first of the newest reports for each vehicle. Filling in that one
 	// lets mergeVehicle prefer what the others tied with it supply.
@@ -747,16 +749,18 @@ func fillVehicleDescriptor(kept, older *gtfsrt.VehicleDescriptor) {
 	kept.WheelchairAccessible = preferWheelchairAccessibility(kept.WheelchairAccessible, older.WheelchairAccessible)
 }
 
+// timestampedVehicleID returns the vehicle a position is for and the position's
+// timestamp, or 0 if it has none.
 func timestampedVehicleID(entity *gtfsrt.FeedEntity) (VehicleID, uint64, bool) {
 	position := entity.GetVehicle()
-	if position == nil || position.Timestamp == nil || *position.Timestamp > lastSecondOfYear9999 {
+	if position == nil || position.GetTimestamp() > lastSecondOfYear9999 {
 		return VehicleID{}, 0, false
 	}
 	id := parseVehicleDescriptor(position.GetVehicle())
 	if id == nil {
 		return VehicleID{}, 0, false
 	}
-	return vehicleIdentity(*id), *position.Timestamp, true
+	return vehicleIdentity(*id), position.GetTimestamp(), true
 }
 
 func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error) {
