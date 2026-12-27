@@ -56,6 +56,7 @@ func newApp() *cli.App {
 				},
 			},
 			staticDiffCommand(),
+			stopDiffCommand(),
 			{
 				Name:      "realtime",
 				Usage:     "parse a GTFS realtime message",
