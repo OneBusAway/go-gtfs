@@ -76,6 +76,17 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+// StopParentInvalid reports a parent_station link removed because the
+// stop and parent location types cannot form that relationship.
+type StopParentInvalid struct {
+	StopID   string
+	ParentID string
+}
+
+func (w StopParentInvalid) Error() string {
+	return fmt.Sprintf("stop %q cannot use %q as its parent_station because of their location types; link ignored", w.StopID, w.ParentID)
+}
+
 // StopParentCycle reports a parent station link removed because it forms a cycle.
 type StopParentCycle struct {
 	StopID   string

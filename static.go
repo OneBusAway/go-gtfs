@@ -1351,6 +1351,24 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 	}
 
 	w = append(w, removeStopParentCycles(stops)...)
+	for i := range stops {
+		stop := &stops[i]
+		parent := stop.Parent
+		if parent == nil {
+			continue
+		}
+		expected := StopType_Station
+		if stop.Type == StopType_BoardingArea {
+			expected = StopType_Stop
+		}
+		if stop.Type == StopType_Station || parent.Type != expected {
+			stop.Parent = nil
+			stop.Access = StopAccess_NotSpecified
+			w = append(w, warnings.NewFileWarning(constants.StopsFile, warnings.StopParentInvalid{
+				StopID: stop.Id, ParentID: parent.Id,
+			}))
+		}
+	}
 
 	// Inherit wheelchair boarding from parent stops if specified.
 	if inheritWheelchairBoarding {
