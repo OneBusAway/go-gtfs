@@ -16,10 +16,17 @@ type PathwayStep struct {
 // signage. When allow is not nil only steps it accepts may be used. The stops
 // must be the pointers from this feed. A stop routed to itself needs no steps.
 func (feed *Static) PathwayRoute(from, to *Stop, allow func(PathwayStep) bool) ([]PathwayStep, bool) {
-	if from == nil || to == nil {
+	if to == nil {
 		return nil, false
 	}
-	if from == to {
+	return feed.pathwayRoute(from, func(stop *Stop) bool { return stop == to }, allow)
+}
+
+func (feed *Static) pathwayRoute(from *Stop, destination func(*Stop) bool, allow func(PathwayStep) bool) ([]PathwayStep, bool) {
+	if from == nil {
+		return nil, false
+	}
+	if destination(from) {
 		return nil, true
 	}
 
@@ -53,7 +60,7 @@ func (feed *Static) PathwayRoute(from, to *Stop, allow func(PathwayStep) bool) (
 				continue
 			}
 			previous[next] = step
-			if next == to {
+			if destination(next) {
 				var route []PathwayStep
 				for next != from {
 					step = previous[next]
