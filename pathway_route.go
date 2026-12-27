@@ -75,3 +75,26 @@ func (feed *Static) pathwayRoute(from *Stop, destination func(*Stop) bool, allow
 	}
 	return nil, false
 }
+
+// LocalizedSign returns the sign for the actual direction of the step. Pass
+// the feed's default language and requested languages, in preference order.
+// Without a matching translation, it returns the sign from the pathway.
+func (step PathwayStep) LocalizedSign(translator *Translator, defaultLanguage string, preferences ...string) string {
+	if translator == nil || step.Pathway == nil {
+		return step.Sign
+	}
+	field := "signposted_as"
+	if step.From == step.Pathway.To && step.From != step.Pathway.From {
+		field = "reversed_signposted_as"
+	}
+	if sign, ok := translator.TranslatePreferred(TranslationLookup{
+		TableName:  "pathways",
+		FieldName:  field,
+		RecordId:   step.Pathway.Id,
+		FieldValue: step.Sign,
+		Language:   defaultLanguage,
+	}, preferences...); ok {
+		return sign
+	}
+	return step.Sign
+}
