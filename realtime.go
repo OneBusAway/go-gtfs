@@ -1476,7 +1476,7 @@ func parseAlert(ID string, alert *gtfsrt.Alert, opts *ParseRealtimeOptions) (*Al
 		ID:                   ID,
 		ActivePeriods:        parseAlertPeriods(alert.GetActivePeriod(), opts.timezoneOrUTC()),
 		CommunicationPeriods: parseAlertPeriods(alert.GetCommunicationPeriod(), opts.timezoneOrUTC()),
-		ImpactPeriods:        parseAlertPeriods(alert.GetImpactPeriod(), opts.timezoneOrUTC()),
+		ImpactPeriods:        slices.DeleteFunc(parseAlertPeriods(alert.GetImpactPeriod(), opts.timezoneOrUTC()), func(period AlertActivePeriod) bool { return period.Invalid }),
 		Cause:                alert.GetCause(),
 		Effect:               alert.GetEffect(),
 		SeverityLevel:        alert.SeverityLevel,

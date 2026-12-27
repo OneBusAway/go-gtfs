@@ -11,7 +11,9 @@ import (
 func TestAlertDisplayWindowsKeepMissingAndInvalidSeparate(t *testing.T) {
 	at := time.Unix(200, 0)
 	feed := testutil.MustParse(t, nil, []*gtfsrt.FeedEntity{
-		{Id: ptr("unspecified"), Alert: &gtfsrt.Alert{}},
+		{Id: ptr("unspecified"), Alert: &gtfsrt.Alert{
+			ImpactPeriod: []*gtfsrt.TimeRange{{Start: ptr(uint64(253402300800)), End: ptr(uint64(300))}},
+		}},
 		{Id: ptr("empty"), Alert: &gtfsrt.Alert{CommunicationPeriod: []*gtfsrt.TimeRange{{}}}},
 		{Id: ptr("invalid-start"), Alert: &gtfsrt.Alert{CommunicationPeriod: []*gtfsrt.TimeRange{{Start: ptr(uint64(253402300800)), End: ptr(uint64(300))}}}},
 		{Id: ptr("open-start"), Alert: &gtfsrt.Alert{CommunicationPeriod: []*gtfsrt.TimeRange{{End: ptr(uint64(300))}}}},
@@ -21,6 +23,9 @@ func TestAlertDisplayWindowsKeepMissingAndInvalidSeparate(t *testing.T) {
 	}, nil)
 	want := map[string]bool{"unspecified": true, "empty": false, "invalid-start": false, "open-start": true, "legacy-valid": true, "malformed-with-legacy": true}
 	for _, alert := range feed.Alerts {
+		if alert.ID == "unspecified" && len(alert.ImpactPeriods) != 0 {
+			t.Error("malformed impact period could imply an operational disruption")
+		}
 		if got := alert.ActiveAt(at); got != want[alert.ID] {
 			t.Errorf("alert %q visibility = %t, want %t", alert.ID, got, want[alert.ID])
 		}
