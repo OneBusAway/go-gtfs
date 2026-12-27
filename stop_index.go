@@ -78,12 +78,5 @@ func validStopCoordinates(latitude, longitude float64) bool {
 }
 
 func stopDistanceMeters(latitude, longitude float64, candidate indexedStopPosition) float64 {
-	if latitude == candidate.latitude && math.Abs(latitude) == 90 {
-		return 0
-	}
-	halfLat := math.Sin(degreesToRadians * (candidate.latitude - latitude) / 2)
-	deltaLon := math.Remainder(candidate.longitude-longitude, 360)
-	halfLon := math.Sin(degreesToRadians * deltaLon / 2)
-	h := halfLat*halfLat + halfLon*halfLon*math.Cos(latitude*degreesToRadians)*math.Cos(candidate.latitude*degreesToRadians)
-	return 2 * sphericalEarthRadiusMeters * math.Asin(math.Sqrt(min(1, h)))
+	return greatCircleDistanceMeters(latitude, longitude, candidate.latitude, candidate.longitude)
 }
