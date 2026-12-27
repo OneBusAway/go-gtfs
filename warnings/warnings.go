@@ -441,6 +441,18 @@ func (w PathwayInvalid) Error() string {
 	return fmt.Sprintf("pathway %q is invalid: %s", w.PathwayID, w.Reason)
 }
 
+// PathwayPlatformWithBoardingAreas reports a graph edge that touches a
+// platform with boarding areas instead of one of the boarding areas.
+// The edge stays available for consumers of existing station graphs.
+type PathwayPlatformWithBoardingAreas struct {
+	PathwayID string
+	StopID    string
+}
+
+func (w PathwayPlatformWithBoardingAreas) Error() string {
+	return fmt.Sprintf("pathway %q connects to platform %q with boarding areas; link to a boarding area instead", w.PathwayID, w.StopID)
+}
+
 // PathwayInvalidValue is raised when an optional pathways.txt value does not
 // parse or is out of the range GTFS gives for it. The pathway is kept and
 // the value is read as unset.
