@@ -114,6 +114,12 @@ The calendar check compares how a service is written, not the dates that result,
 so a later `end_date` is reported as a change. A `trip_id` that a feed repeats is
 listed separately, and only its last trip is compared.
 
+To compare operating trips on a single service date, run
+`go run ./cmd diff-static --date 2026-12-25 before.zip after.zip`.
+Calendar exceptions determine which trips operate on that date. A trip
+that stops operating appears under removed trips. A trip that starts
+operating appears under added trips. Other dates are outside this view.
+
 ## Supported GTFS Schedule files
 
 The table lists every file in the [GTFS Schedule reference](https://gtfs.org/documentation/schedule/reference/) as revised on April 27, 2026,
