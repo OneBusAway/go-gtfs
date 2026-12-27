@@ -98,6 +98,11 @@ realtimeData, _ := gtfs.ParseRealtime(b, &gtfs.ParseRealtimeOptions{})
 fmt.Printf("The SF BART currently has %d trains running or scheduled\n", len(realtimeData.Trips))
 ```
 
+For realtime alert text in preferred languages, run
+`go run ./cmd realtime --language fr-CA --language en feed.pb`.
+A regional tag can fall back to a less specific translation, such as `fr`
+for `fr-CA`.
+
 ### Compare two schedule snapshots
 
 Run `go run ./cmd diff-static before.zip after.zip` to get a JSON report of
