@@ -51,10 +51,17 @@ func (feed *Static) ScheduledDeparturesAt(stop *Stop, date time.Time, from, to t
 			delta := visit.DepartureTime - first
 			for _, frequency := range trip.Frequencies {
 				for start := range clipFrequency(frequency, from-delta, to-delta).ExactDepartures() {
-					_, departure, ok := trip.TimesAtDeparture(j, start)
-					if ok {
-						out = append(out, ScheduledDeparture{Trip: trip, Visit: visit, Time: base.Add(departure), TripStart: base.Add(start)})
+					departure := start
+					if j > 0 {
+						var ok bool
+						_, departure, ok = trip.TimesAtDeparture(j, start)
+						if !ok {
+							continue
+						}
 					}
+					// At the first stop, the published run start is the departure.
+					// A template's earlier arrival can precede the service day.
+					out = append(out, ScheduledDeparture{Trip: trip, Visit: visit, Time: base.Add(departure), TripStart: base.Add(start)})
 				}
 			}
 		}
