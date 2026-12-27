@@ -256,6 +256,13 @@ func (w LocationGroupDuplicateStop) Error() string {
 	return fmt.Sprintf("location group %q already includes stop %q; duplicate row ignored", w.GroupID, w.StopID)
 }
 
+// LocationGroupUnknownGroup reports a membership row naming an unknown group.
+type LocationGroupUnknownGroup struct{ GroupID, StopID string }
+
+func (w LocationGroupUnknownGroup) Error() string {
+	return fmt.Sprintf("stop %q references unknown location group %q", w.StopID, w.GroupID)
+}
+
 // LocationGroupUnknownStop is raised when location_group_stops.txt names a
 // stop that stops.txt does not define.
 type LocationGroupUnknownStop struct {

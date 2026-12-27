@@ -1398,6 +1398,13 @@ func TestParse(t *testing.T) {
 			).build(),
 			expected: &Static{
 				Stops: []Stop{defaultStop},
+				Warnings: []warnings.StaticWarning{{
+					Kind:          warnings.LocationGroupUnknownGroup{GroupID: "missing_group", StopID: "stop_id"},
+					File:          constants.LocationGroupStopsFile,
+					RowNumber:     1,
+					RowContent:    []string{"missing_group", "stop_id"},
+					HeaderContent: []string{"location_group_id", "stop_id"},
+				}},
 			},
 		},
 		{
