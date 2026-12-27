@@ -49,6 +49,13 @@ func NewStopIndex(feed *Static) *StopIndex {
 // Coordinates are latitude and longitude in degrees. Equal distances sort
 // by stop ID. Invalid coordinates, radii or limits return no results.
 func (index *StopIndex) Nearby(latitude, longitude, radiusMeters float64, limit int) []NearbyStop {
+	return index.NearbyWhere(latitude, longitude, radiusMeters, limit, nil)
+}
+
+// NearbyWhere returns the nearest boarding stops accepted by allow, using
+// the same distance ordering and query bounds as Nearby. The result limit
+// applies after filtering. A nil filter accepts every stop in range.
+func (index *StopIndex) NearbyWhere(latitude, longitude, radiusMeters float64, limit int, allow func(*Stop) bool) []NearbyStop {
 	if !validStopCoordinates(latitude, longitude) || !(radiusMeters >= 0 && radiusMeters <= math.MaxFloat64) || limit <= 0 {
 		return nil
 	}
@@ -60,7 +67,7 @@ func (index *StopIndex) Nearby(latitude, longitude, radiusMeters float64, limit 
 		if candidate.latitude > upper {
 			break
 		}
-		if distance := stopDistanceMeters(latitude, longitude, candidate); distance <= radiusMeters {
+		if distance := stopDistanceMeters(latitude, longitude, candidate); distance <= radiusMeters && (allow == nil || allow(candidate.stop)) {
 			nearby = append(nearby, NearbyStop{Stop: candidate.stop, DistanceMeters: distance})
 		}
 	}
