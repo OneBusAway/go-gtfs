@@ -76,6 +76,15 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+// DuplicateRouteID reports a route ignored because a previous valid row has its ID.
+type DuplicateRouteID struct {
+	RouteID string
+}
+
+func (w DuplicateRouteID) Error() string {
+	return fmt.Sprintf("duplicate route_id %q; keeping first route", w.RouteID)
+}
+
 // StopParentCycle reports a parent station link removed because it forms a cycle.
 type StopParentCycle struct {
 	StopID   string
