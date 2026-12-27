@@ -2820,15 +2820,19 @@ func (r *shapeReader) eachRow(accept func(shapeID string, row ShapeRow) bool) {
 	}
 }
 
-// finishShape orders one shape's rows by shape_pt_sequence and builds the
-// shape.
+// finishShape orders one shape's rows by shape_pt_sequence and keeps the
+// first valid point for each sequence.
 func finishShape(shapeID string, rows []ShapeRow) Shape {
-	sort.Slice(rows, func(i, j int) bool {
+	sort.SliceStable(rows, func(i, j int) bool {
 		return rows[i].ShapePtSequence < rows[j].ShapePtSequence
 	})
 
 	points := make([]ShapePoint, 0, len(rows))
-	for _, row := range rows {
+	for i, row := range rows {
+		if i > 0 && rows[i-1].ShapePtSequence == row.ShapePtSequence {
+			log.Printf("Skipping duplicate shape_pt_sequence %d for shape_id %q", row.ShapePtSequence, shapeID)
+			continue
+		}
 		points = append(points, ShapePoint{
 			Latitude:  row.ShapePtLat,
 			Longitude: row.ShapePtLon,
