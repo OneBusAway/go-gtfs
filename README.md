@@ -239,6 +239,10 @@ should note:
 - A weekday flag other than `0` or `1` causes the calendar row to be skipped
   with a `CalendarInvalidWeekday` warning. Trips on that service ID are also
   skipped unless `calendar_dates.txt` supplies service dates for it.
+- A `start_date` or `end_date` in `calendar.txt`, or a `date` in
+  `calendar_dates.txt`, which is not a valid `YYYYMMDD` date causes the row to
+  be skipped with a `CalendarInvalidDate` warning. Earlier versions skipped
+  these rows with only a log line.
 
 ## frequencies.txt and upgrading
 
