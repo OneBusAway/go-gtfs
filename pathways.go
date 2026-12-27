@@ -177,6 +177,12 @@ func parsePathways(csv *csv.File, stopIdToStop map[string]*Stop) ([]Pathway, []w
 	invalid := func(id, format string, a ...any) {
 		w = append(w, warnings.NewStaticWarning(csv, warnings.PathwayInvalid{PathwayID: id, Reason: fmt.Sprintf(format, a...)}))
 	}
+	platformsWithAreas := make(map[*Stop]bool)
+	for _, stop := range stopIdToStop {
+		if stop.Type == StopType_BoardingArea && stop.Parent != nil && stop.Parent.Type == StopType_Stop {
+			platformsWithAreas[stop.Parent] = true
+		}
+	}
 	// resolve looks up a pathway end. GTFS forbids a station, or a stop
 	// riders reach directly from the street, as either end.
 	resolve := func(id, column, stopID string) *Stop {
@@ -261,6 +267,13 @@ func parsePathways(csv *csv.File, stopIdToStop map[string]*Stop) ([]Pathway, []w
 			continue
 		}
 		seen[id] = true
+		for _, stop := range []*Stop{from, to} {
+			if platformsWithAreas[stop] {
+				w = append(w, warnings.NewStaticWarning(csv, warnings.PathwayPlatformWithBoardingAreas{
+					PathwayID: id, StopID: stop.Id,
+				}))
+			}
+		}
 		pathways = append(pathways, Pathway{
 			Id:                   id,
 			From:                 from,

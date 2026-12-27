@@ -36,6 +36,7 @@ func TestFlexWarningKindsHaveMessages(t *testing.T) {
 		{StopUnknownLevel{StopID: "s", LevelID: "l"}, `stop "s" references unknown level "l"`},
 		{LevelInvalid{LevelID: "l", Reason: "r"}, `level "l" is invalid: r`},
 		{StopAccessInvalid{StopID: "s", Value: "2", Reason: "r"}, `stop "s" stop_access "2" is ignored: r`},
+		{PathwayPlatformWithBoardingAreas{PathwayID: "p", StopID: "s"}, `pathway "p" connects to platform "s" with boarding areas; link to a boarding area instead`},
 		{PathwayInvalid{PathwayID: "p", Reason: "r"}, `pathway "p" is invalid: r`},
 		{TranslationInvalid{Reason: "r"}, "translation is invalid: r"},
 		{AttributionInvalid{AttributionID: "a", Reason: "r"}, `attribution "a" is invalid: r`},
