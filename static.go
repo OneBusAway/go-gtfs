@@ -1754,6 +1754,10 @@ rows:
 			log.Printf("Skipping calendar because of missing keys %s", missingKeys)
 			continue
 		}
+		if _, exists := m[service.Id]; exists {
+			w = append(w, warnings.NewStaticWarning(f, warnings.CalendarDuplicateServiceID{ServiceID: service.Id}))
+			continue
+		}
 		m[service.Id] = service
 	}
 	return w

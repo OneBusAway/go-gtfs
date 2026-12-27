@@ -112,6 +112,16 @@ func (w AgencyMissingValues) Error() string {
 	return fmt.Sprintf("agency %q is missing values %s", w.AgencyID, w.Columns)
 }
 
+// CalendarDuplicateServiceID reports an ignored calendar.txt row that
+// repeats the service_id of an earlier valid row.
+type CalendarDuplicateServiceID struct {
+	ServiceID string
+}
+
+func (w CalendarDuplicateServiceID) Error() string {
+	return fmt.Sprintf("duplicate service_id %q in calendar.txt; keeping first service", w.ServiceID)
+}
+
 // CalendarInvalidRange reports a weekly service row ending before it starts.
 type CalendarInvalidRange struct{ ServiceID, StartDate, EndDate string }
 
