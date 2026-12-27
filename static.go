@@ -2671,6 +2671,7 @@ func parseBookingRules(csv *csv.File) ([]BookingRule, []warnings.StaticWarning) 
 
 	var w []warnings.StaticWarning
 	var rules []BookingRule
+	seen := make(map[string]struct{})
 	for csv.NextRow() {
 		id := idColumn.Read()
 		rawType := typeColumn.Read()
@@ -2689,6 +2690,14 @@ func parseBookingRules(csv *csv.File) ([]BookingRule, []warnings.StaticWarning) 
 			}))
 			continue
 		}
+		if _, duplicate := seen[id]; duplicate {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.BookingRuleInvalid{
+				BookingRuleID: id,
+				Reason:        "duplicate booking_rule_id",
+			}))
+			continue
+		}
+		seen[id] = struct{}{}
 		rawDurationMin := strings.TrimSpace(durationMinColumn.Read())
 		rawDurationMax := strings.TrimSpace(durationMaxColumn.Read())
 		durationMin := parseInt32(rawDurationMin)
