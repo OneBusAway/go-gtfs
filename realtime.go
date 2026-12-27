@@ -1215,7 +1215,7 @@ func convertVehiclePosition(vehiclePosition *gtfsrt.VehiclePosition) *Position {
 		return nil
 	}
 	p := vehiclePosition.Position
-	if p == nil || !validCoordinates(float64(p.GetLatitude()), float64(p.GetLongitude())) {
+	if p == nil || !validStopCoordinates(float64(p.GetLatitude()), float64(p.GetLongitude())) {
 		return nil
 	}
 	return &Position{
