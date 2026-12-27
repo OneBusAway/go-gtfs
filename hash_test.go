@@ -622,6 +622,67 @@ func TestHashTripProperties(t *testing.T) {
 	}
 }
 
+func TestHashTripRiderOverrides(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		set  func(*Trip, bool)
+	}{
+		{"trip headsign", func(trip *Trip, alternate bool) {
+			value := ""
+			if alternate {
+				value = "Downtown"
+			}
+			trip.TripProperties.TripHeadsign = &value
+		}},
+		{"trip short name", func(trip *Trip, alternate bool) {
+			value := ""
+			if alternate {
+				value = "10X"
+			}
+			trip.TripProperties.TripShortName = &value
+		}},
+		{"stop headsign", func(trip *Trip, alternate bool) {
+			value := ""
+			if alternate {
+				value = "Via Union Station"
+			}
+			trip.StopTimeUpdates[0].StopTimeProperties.StopHeadsign = &value
+		}},
+		{"pickup type", func(trip *Trip, alternate bool) {
+			value := gtfsrt.TripUpdate_StopTimeUpdate_StopTimeProperties_REGULAR
+			if alternate {
+				value = gtfsrt.TripUpdate_StopTimeUpdate_StopTimeProperties_NONE
+			}
+			trip.StopTimeUpdates[0].StopTimeProperties.PickupType = &value
+		}},
+		{"drop-off type", func(trip *Trip, alternate bool) {
+			value := gtfsrt.TripUpdate_StopTimeUpdate_StopTimeProperties_REGULAR
+			if alternate {
+				value = gtfsrt.TripUpdate_StopTimeUpdate_StopTimeProperties_COORDINATE_WITH_DRIVER
+			}
+			trip.StopTimeUpdates[0].StopTimeProperties.DropOffType = &value
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			digest := func(set func(*Trip)) uint64 {
+				trip := mkTrip(0)
+				trip.TripProperties = &gtfsrt.TripUpdate_TripProperties{}
+				trip.StopTimeUpdates[0].StopTimeProperties = &gtfsrt.TripUpdate_StopTimeUpdate_StopTimeProperties{}
+				set(&trip)
+				h := fnv.New64a()
+				trip.Hash(h)
+				return h.Sum64()
+			}
+			absent := digest(func(*Trip) {})
+			explicitDefault := digest(func(trip *Trip) { tt.set(trip, false) })
+			alternate := digest(func(trip *Trip) { tt.set(trip, true) })
+			if absent == explicitDefault || absent == alternate || explicitDefault == alternate {
+				t.Error("hash did not distinguish the absent, explicit default and alternate values")
+			}
+		})
+	}
+}
+
 func TestHashVehicleCarriageDetails(t *testing.T) {
 	front := &gtfsrt.VehiclePosition_CarriageDetails{
 		Id: ptr("front"), CarriageSequence: ptr(uint32(1)), OccupancyPercentage: ptr(int32(0)),

@@ -56,6 +56,13 @@ func (h *hasher) trip(t *Trip) {
 		h.stringPtr(stu.StopID)
 		h.stringPtr(stu.NyctTrack)
 		h.stringPtr(stu.AssignedStopID)
+		props := stu.StopTimeProperties
+		h.number(props == nil)
+		if props != nil {
+			h.stringPtr(props.StopHeadsign)
+			hashNumberPtr(h, props.PickupType)
+			hashNumberPtr(h, props.DropOffType)
+		}
 		h.number(stu.ScheduleRelationship)
 		hashNumberPtr(h, stu.DepartureOccupancyStatus)
 		for _, event := range []*StopTimeEvent{stu.Arrival, stu.Departure} {
@@ -81,6 +88,8 @@ func (h *hasher) trip(t *Trip) {
 		h.stringPtr(props.StartDate)
 		h.stringPtr(props.StartTime)
 		h.stringPtr(props.ShapeId)
+		h.stringPtr(props.TripHeadsign)
+		h.stringPtr(props.TripShortName)
 	}
 }
 
