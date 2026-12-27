@@ -1413,9 +1413,8 @@ func parseLocationGroups(csv *csv.File) ([]LocationGroup, []warnings.StaticWarni
 	return groups, nil
 }
 
-// parseLocationGroupStops appends each row's stop to its group's Stops. A row
-// naming an unknown group is logged and skipped (matching how transfers.txt
-// handles dangling ids); a row naming an unknown stop raises a warning.
+// parseLocationGroupStops appends each row's stop to its group's Stops.
+// A row naming an unknown group or stop is skipped with a warning.
 func parseLocationGroupStops(csv *csv.File, groups []LocationGroup, stopIdToStop map[string]*Stop) []warnings.StaticWarning {
 	groupIDColumn := csv.RequiredColumn("location_group_id")
 	stopIDColumn := csv.RequiredColumn("stop_id")
@@ -1440,7 +1439,10 @@ func parseLocationGroupStops(csv *csv.File, groups []LocationGroup, stopIdToStop
 		}
 		group := idToGroup[groupID]
 		if group == nil {
-			log.Printf("Skipping location group stop because location group %q is unknown", groupID)
+			w = append(w, warnings.NewStaticWarning(csv, warnings.LocationGroupUnknownGroup{
+				GroupID: groupID,
+				StopID:  stopID,
+			}))
 			continue
 		}
 		stop := stopIdToStop[stopID]
