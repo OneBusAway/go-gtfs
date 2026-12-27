@@ -98,6 +98,13 @@ realtimeData, _ := gtfs.ParseRealtime(b, &gtfs.ParseRealtimeOptions{})
 fmt.Printf("The SF BART currently has %d trains running or scheduled\n", len(realtimeData.Trips))
 ```
 
+### Compare two schedule snapshots
+
+Run `go run ./cmd diff-static before.zip after.zip` to get a JSON report of
+added, removed, and changed trips. The report identifies changes to trip
+metadata, active service dates, stop times, and frequency windows, and includes
+the warning count for each feed.
+
 ## Supported GTFS Schedule files
 
 The table lists every file in the [GTFS Schedule reference](https://gtfs.org/documentation/schedule/reference/) as revised on April 27, 2026,
@@ -176,6 +183,8 @@ should note:
 - A `location_type` that is not empty or `0` through `4` adds a `StopInvalidLocationType`
   warning. The stop is still kept as `StopType_Stop`, as before. Whitespace around the value is
   ignored, so ` 1` now parses as `StopType_Station`.
+- Repeated stop IDs produce a `DuplicateStopID` warning. The first accepted definition
+  supplies the boarding location and parent station.
 
 ## transfers.txt and upgrading
 
@@ -211,6 +220,7 @@ should note:
 
 ## calendar.txt and upgrading
 
+- Weekly service with an end date before its start date produces a `CalendarInvalidRange` warning. Date-specific exceptions for that service still apply.
 - A weekday flag other than `0` or `1` causes the calendar row to be skipped
   with a `CalendarInvalidWeekday` warning. Trips on that service ID are also
   skipped unless `calendar_dates.txt` supplies service dates for it.

@@ -16,7 +16,14 @@ import (
 )
 
 func main() {
-	app := &cli.App{
+	if err := newApp().Run(os.Args); err != nil {
+		fmt.Println("Error:", err)
+		os.Exit(1)
+	}
+}
+
+func newApp() *cli.App {
+	return &cli.App{
 		Name:  "GTFS parser",
 		Usage: "parse GTFS static and realtime feeds",
 		Flags: []cli.Flag{
@@ -40,18 +47,15 @@ func main() {
 					if ctx.Args().Len() > 0 {
 						path = ctx.Args().First()
 					}
-					b, err := os.ReadFile(path)
+					static, err := readStaticFeed(path, gtfs.ParseStaticOptions{})
 					if err != nil {
-						return fmt.Errorf("failed to read file %s: %w", path, err)
-					}
-					static, err := gtfs.ParseStatic(b, gtfs.ParseStaticOptions{})
-					if err != nil {
-						return fmt.Errorf("failed to parse GTFS static data: %w", err)
+						return err
 					}
 					fmt.Println("Num trips", len(static.Trips))
 					return nil
 				},
 			},
+			staticDiffCommand(),
 			{
 				Name:      "realtime",
 				Usage:     "parse a GTFS realtime message",
@@ -151,10 +155,6 @@ func main() {
 				},
 			},
 		},
-	}
-	if err := app.Run(os.Args); err != nil {
-		fmt.Println("Error:", err)
-		os.Exit(1)
 	}
 }
 

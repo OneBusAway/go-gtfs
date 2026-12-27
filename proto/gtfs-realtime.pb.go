@@ -2765,7 +2765,11 @@ type TripUpdate_StopTimeEvent struct {
 	// If the prediction is unknown or too uncertain, the delay (or time) field
 	// should be empty. In such case, the uncertainty field is ignored.
 	// To specify a completely certain prediction, set its uncertainty to 0.
-	Uncertainty     *int32 `protobuf:"varint,3,opt,name=uncertainty" json:"uncertainty,omitempty"`
+	Uncertainty *int32 `protobuf:"varint,3,opt,name=uncertainty" json:"uncertainty,omitempty"`
+	// Scheduled time of the event in POSIX seconds. It is optional for NEW,
+	// REPLACEMENT and DUPLICATED trips and forbidden for other relationships.
+	// NOTE: This field is still experimental and subject to change.
+	ScheduledTime   *int64 `protobuf:"varint,4,opt,name=scheduled_time,json=scheduledTime" json:"scheduled_time,omitempty"`
 	extensionFields protoimpl.ExtensionFields
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -2818,6 +2822,13 @@ func (x *TripUpdate_StopTimeEvent) GetTime() int64 {
 func (x *TripUpdate_StopTimeEvent) GetUncertainty() int32 {
 	if x != nil && x.Uncertainty != nil {
 		return *x.Uncertainty
+	}
+	return 0
+}
+
+func (x *TripUpdate_StopTimeEvent) GetScheduledTime() int64 {
+	if x != nil && x.ScheduledTime != nil {
+		return *x.ScheduledTime
 	}
 	return 0
 }
@@ -3616,7 +3627,7 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\x05alert\x18\x05 \x01(\v2\x17.transit_realtime.AlertR\x05alert\x12-\n" +
 	"\x05shape\x18\x06 \x01(\v2\x17.transit_realtime.ShapeR\x05shape\x12*\n" +
 	"\x04stop\x18\a \x01(\v2\x16.transit_realtime.StopR\x04stop\x12R\n" +
-	"\x12trip_modifications\x18\b \x01(\v2#.transit_realtime.TripModificationsR\x11tripModifications*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xa3\x0e\n" +
+	"\x12trip_modifications\x18\b \x01(\v2#.transit_realtime.TripModificationsR\x11tripModifications*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xcb\x0e\n" +
 	"\n" +
 	"TripUpdate\x124\n" +
 	"\x04trip\x18\x01 \x02(\v2 .transit_realtime.TripDescriptorR\x04trip\x12=\n" +
@@ -3624,11 +3635,12 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\x10stop_time_update\x18\x02 \x03(\v2+.transit_realtime.TripUpdate.StopTimeUpdateR\x0estopTimeUpdate\x12\x1c\n" +
 	"\ttimestamp\x18\x04 \x01(\x04R\ttimestamp\x12\x14\n" +
 	"\x05delay\x18\x05 \x01(\x05R\x05delay\x12T\n" +
-	"\x0ftrip_properties\x18\x06 \x01(\v2+.transit_realtime.TripUpdate.TripPropertiesR\x0etripProperties\x1ak\n" +
+	"\x0ftrip_properties\x18\x06 \x01(\v2+.transit_realtime.TripUpdate.TripPropertiesR\x0etripProperties\x1a\x92\x01\n" +
 	"\rStopTimeEvent\x12\x14\n" +
 	"\x05delay\x18\x01 \x01(\x05R\x05delay\x12\x12\n" +
 	"\x04time\x18\x02 \x01(\x03R\x04time\x12 \n" +
-	"\vuncertainty\x18\x03 \x01(\x05R\vuncertainty*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\x1a\xdf\b\n" +
+	"\vuncertainty\x18\x03 \x01(\x05R\vuncertainty\x12%\n" +
+	"\x0escheduled_time\x18\x04 \x01(\x03R\rscheduledTime*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\x1a\xdf\b\n" +
 	"\x0eStopTimeUpdate\x12#\n" +
 	"\rstop_sequence\x18\x01 \x01(\rR\fstopSequence\x12\x17\n" +
 	"\astop_id\x18\x04 \x01(\tR\x06stopId\x12D\n" +

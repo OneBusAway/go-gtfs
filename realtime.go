@@ -200,9 +200,11 @@ func (stopTimeUpdate *StopTimeUpdate) GetDeparture() StopTimeEvent {
 }
 
 type StopTimeEvent struct {
-	Time        *time.Time
-	Delay       *time.Duration
-	Uncertainty *int32
+	Time *time.Time
+	// ScheduledTime is the schedule supplied for this stop event by the realtime feed.
+	ScheduledTime *time.Time
+	Delay         *time.Duration
+	Uncertainty   *int32
 }
 
 type VehicleID struct {
@@ -423,17 +425,17 @@ type AlertText struct {
 }
 
 // SelectAlertText selects the first case-insensitive language match, using
-// preferences in order. Pass the feed's default language last if known.
+// preferences in order. Each preference tries the whole tag, then less
+// specific forms such as fr for fr-CA. Pass the feed's default language last.
 // If none match, an untagged translation takes priority over the first
 // available translation. An empty list has no result.
 func SelectAlertText(texts []AlertText, preferences ...string) (AlertText, bool) {
 	for _, preference := range preferences {
-		if preference == "" {
-			continue
-		}
-		for _, text := range texts {
-			if strings.EqualFold(preference, text.Language) {
-				return text, true
+		for tag := range languageTagFallbacks(preference) {
+			for _, text := range texts {
+				if strings.EqualFold(tag, text.Language) {
+					return text, true
+				}
 			}
 		}
 	}
@@ -612,63 +614,157 @@ func (index duplicateRunIndex) containsAlertTrip(descriptor TripID) bool {
 		(index.byTemplate[descriptor] != nil || index.matchingRun(descriptor).key != (realtimeTripKey{}))
 }
 
-// scheduledTripRoutes indexes route IDs for scheduled descriptors with a
-// matching route-less descriptor in the feed. All other identity fields must
-// agree. When reports disagree on the route, leave the route-less trip separate.
-func scheduledTripRoutes(entities []*gtfsrt.FeedEntity, skip []bool, opts *ParseRealtimeOptions) map[TripID]string {
-	var missing map[string]bool
-	for i, entity := range entities {
-		if skip[i] {
-			continue
-		}
-		forEachScheduledEntityTrip(entity, func(trip *gtfsrt.TripDescriptor) {
-			if trip.GetRouteId() == "" {
-				if missing == nil {
-					missing = make(map[string]bool)
-				}
-				missing[trip.GetTripId()] = true
-			}
-		})
-	}
-	if len(missing) == 0 {
-		return nil
-	}
-	routes := make(map[TripID]string)
-	for i, entity := range entities {
-		if skip[i] {
-			continue
-		}
-		forEachScheduledEntityTrip(entity, func(trip *gtfsrt.TripDescriptor) {
-			route := trip.GetRouteId()
-			if route == "" || !missing[trip.GetTripId()] {
-				return
-			}
-			id := parseTripDescriptor(trip, opts)
-			id.RouteID = ""
-			if previous, exists := routes[id]; exists && previous != route {
-				route = ""
-			}
-			routes[id] = route
-		})
-	}
-	return routes
+// tripReport holds what one trip descriptor says about a run besides its trip
+// ID, start date and start time.
+type tripReport struct {
+	routeID     string
+	directionID DirectionID
+	// relationship is nil when a position or an alert leaves it out.
+	relationship *gtfsrt.TripDescriptor_ScheduleRelationship
 }
 
-// forEachScheduledEntityTrip calls fn for each scheduled trip descriptor on an
-// entity (trip update, vehicle position, or alert informed entity) with a trip_id.
-func forEachScheduledEntityTrip(entity *gtfsrt.FeedEntity, fn func(*gtfsrt.TripDescriptor)) {
-	check := func(trip *gtfsrt.TripDescriptor) {
-		if trip.GetTripId() != "" && trip.GetScheduleRelationship() == gtfsrt.TripDescriptor_SCHEDULED {
-			fn(trip)
+func newTripReport(trip *gtfsrt.TripDescriptor, isTripUpdate bool) tripReport {
+	report := tripReport{
+		routeID:      trip.GetRouteId(),
+		directionID:  parseDirectionID_GTFSRealtime(trip.DirectionId),
+		relationship: trip.ScheduleRelationship,
+	}
+	if isTripUpdate {
+		// A trip update without a relationship is for the scheduled trip.
+		report.relationship = trip.GetScheduleRelationship().Enum()
+	}
+	return report
+}
+
+// contradicts reports whether both reports supply a field and disagree on it.
+func (r tripReport) contradicts(other tripReport) bool {
+	return (r.routeID != "" && other.routeID != "" && r.routeID != other.routeID) ||
+		(r.directionID != DirectionID_Unspecified && other.directionID != DirectionID_Unspecified && r.directionID != other.directionID) ||
+		(r.relationship != nil && other.relationship != nil && *r.relationship != *other.relationship)
+}
+
+// fillTripDescriptors completes trip descriptors that leave out the route,
+// direction or schedule relationship another descriptor for the same run
+// supplies, so that both resolve to one trip. LIRR, for example, sends these
+// with its trip updates but only a trip ID and start date with its positions.
+//
+// Descriptors are for the same run when their trip ID, start date and start
+// time agree and nothing else they supply conflicts. A field stays blank when
+// the other descriptors disagree on it. A trip update never takes a schedule
+// relationship from another entity. Duplicated runs are linked separately.
+func fillTripDescriptors(entities []*gtfsrt.FeedEntity, skip []bool, opts *ParseRealtimeOptions) {
+	forEach := func(fn func(trip *gtfsrt.TripDescriptor, isTripUpdate bool)) {
+		for i, entity := range entities {
+			if !skip[i] {
+				forEachIdentifiedTrip(entity, fn)
+			}
+		}
+	}
+
+	// Most feeds describe every run the same way, so find the trip IDs that
+	// need work before parsing any start dates and times.
+	first := make(map[string]*gtfsrt.TripDescriptor)
+	var differing map[string]bool
+	forEach(func(trip *gtfsrt.TripDescriptor, _ bool) {
+		other := first[trip.GetTripId()]
+		if other == nil {
+			first[trip.GetTripId()] = trip
+		} else if trip.GetRouteId() != other.GetRouteId() ||
+			parseDirectionID_GTFSRealtime(trip.DirectionId) != parseDirectionID_GTFSRealtime(other.DirectionId) ||
+			trip.GetScheduleRelationship() != other.GetScheduleRelationship() {
+			if differing == nil {
+				differing = make(map[string]bool)
+			}
+			differing[trip.GetTripId()] = true
+		}
+	})
+	if len(differing) == 0 {
+		return
+	}
+
+	runKey := func(trip *gtfsrt.TripDescriptor) TripID {
+		id := parseTripDescriptor(trip, opts)
+		id.RouteID, id.DirectionID = "", DirectionID_Unspecified
+		id.ScheduleRelationship = gtfsrt.TripDescriptor_SCHEDULED
+		return id
+	}
+	reports := make(map[TripID][]tripReport)
+	forEach(func(trip *gtfsrt.TripDescriptor, isTripUpdate bool) {
+		if differing[trip.GetTripId()] {
+			key := runKey(trip)
+			reports[key] = append(reports[key], newTripReport(trip, isTripUpdate))
+		}
+	})
+	forEach(func(trip *gtfsrt.TripDescriptor, isTripUpdate bool) {
+		if differing[trip.GetTripId()] {
+			fillTripDescriptor(trip, newTripReport(trip, isTripUpdate), reports[runKey(trip)])
+		}
+	})
+}
+
+// fillTripDescriptor sets the fields own leaves blank on trip, its descriptor,
+// from the reports for the same run that do not contradict it.
+func fillTripDescriptor(trip *gtfsrt.TripDescriptor, own tripReport, reports []tripReport) {
+	if own.relationship == nil {
+		relationship, agreed := (*gtfsrt.TripDescriptor_ScheduleRelationship)(nil), true
+		for _, other := range reports {
+			if other.relationship == nil || own.contradicts(other) {
+				continue
+			}
+			if relationship == nil {
+				relationship = other.relationship
+			}
+			agreed = agreed && *relationship == *other.relationship
+		}
+		if relationship == nil || !agreed {
+			relationship = gtfsrt.TripDescriptor_SCHEDULED.Enum()
+		}
+		own.relationship = relationship
+		trip.ScheduleRelationship = relationship.Enum()
+	}
+
+	routes, directions := make(map[string]bool), make(map[DirectionID]bool)
+	for _, other := range reports {
+		if own.contradicts(other) {
+			continue
+		}
+		if other.routeID != "" {
+			routes[other.routeID] = true
+		}
+		if other.directionID != DirectionID_Unspecified {
+			directions[other.directionID] = true
+		}
+	}
+	if own.routeID == "" && len(routes) == 1 {
+		for route := range routes {
+			trip.RouteId = proto.String(route)
+		}
+	}
+	if own.directionID == DirectionID_Unspecified && len(directions) == 1 {
+		trip.DirectionId = proto.Uint32(0)
+		if directions[DirectionID_True] {
+			trip.DirectionId = proto.Uint32(1)
+		}
+	}
+}
+
+// forEachIdentifiedTrip calls fn for each trip descriptor on an entity (trip
+// update, vehicle position, or alert informed entity) that names its run by
+// trip_id. A duplicated run's descriptor names the trip it was copied from.
+func forEachIdentifiedTrip(entity *gtfsrt.FeedEntity, fn func(trip *gtfsrt.TripDescriptor, isTripUpdate bool)) {
+	check := func(trip *gtfsrt.TripDescriptor, isTripUpdate bool) {
+		if trip.GetTripId() != "" && trip.GetModifiedTrip() == nil &&
+			trip.GetScheduleRelationship() != gtfsrt.TripDescriptor_DUPLICATED {
+			fn(trip, isTripUpdate)
 		}
 	}
 	if entity.GetTripUpdate() != nil {
-		check(entity.GetTripUpdate().GetTrip())
+		check(entity.GetTripUpdate().GetTrip(), true)
 	} else if entity.GetVehicle() != nil {
-		check(entity.GetVehicle().GetTrip())
+		check(entity.GetVehicle().GetTrip(), false)
 	} else if entity.GetAlert() != nil {
 		for _, informed := range entity.GetAlert().GetInformedEntity() {
-			check(informed.GetTrip())
+			check(informed.GetTrip(), false)
 		}
 	}
 }
@@ -710,7 +806,9 @@ func timestampedTripKey(entity *gtfsrt.FeedEntity, opts *ParseRealtimeOptions) (
 // skipOlderVehiclePositions drops positions superseded by another report
 // for the same vehicle in this feed before trips and vehicles are linked.
 // Their descriptors still fill in what the newest report leaves blank.
-// Untimestamped reports and timestamp ties retain feed order.
+// A report without a timestamp counts as the oldest: some feeds list a vehicle
+// again for its next trip, at (0, 0) and with no timestamp. Timestamp ties
+// retain feed order.
 func skipOlderVehiclePositions(entities []*gtfsrt.FeedEntity, skip []bool) {
 	// The first of the newest reports for each vehicle. Filling in that one
 	// lets mergeVehicle prefer what the others tied with it supply.
@@ -751,16 +849,18 @@ func fillVehicleDescriptor(kept, older *gtfsrt.VehicleDescriptor) {
 	kept.WheelchairAccessible = preferWheelchairAccessibility(kept.WheelchairAccessible, older.WheelchairAccessible)
 }
 
+// timestampedVehicleID returns the vehicle a position is for and the position's
+// timestamp, or 0 if it has none.
 func timestampedVehicleID(entity *gtfsrt.FeedEntity) (VehicleID, uint64, bool) {
 	position := entity.GetVehicle()
-	if position == nil || position.Timestamp == nil || *position.Timestamp > lastSecondOfYear9999 {
+	if position == nil || position.GetTimestamp() > lastSecondOfYear9999 {
 		return VehicleID{}, 0, false
 	}
 	id := parseVehicleDescriptor(position.GetVehicle())
 	if id == nil {
 		return VehicleID{}, 0, false
 	}
-	return vehicleIdentity(*id), *position.Timestamp, true
+	return vehicleIdentity(*id), position.GetTimestamp(), true
 }
 
 func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error) {
@@ -801,7 +901,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	skipOlderVehiclePositions(entities, shouldSkip)
 	skipOlderTripUpdates(entities, shouldSkip, opts)
 	duplicateRuns := indexDuplicateRuns(entities, shouldSkip, opts)
-	routes := scheduledTripRoutes(entities, shouldSkip, opts)
+	fillTripDescriptors(entities, shouldSkip, opts)
 	tripsById := map[realtimeTripKey]*Trip{}
 	vehiclesByID := map[VehicleID]*Vehicle{}
 	tripIDToVehicleID := map[realtimeTripKey]VehicleID{}
@@ -840,7 +940,7 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			trip, vehicle = parseVehicle(vehiclePosition, opts)
 			ok = true
 		} else if entityAlert := entity.Alert; entityAlert != nil {
-			alert, alertTrips = parseAlert(entity.GetId(), entityAlert, routes, opts)
+			alert, alertTrips = parseAlert(entity.GetId(), entityAlert, opts)
 			alert.IsDeleted = entity.GetIsDeleted()
 			ok = true
 		} else if payload := entity.GetStop(); payload != nil {
@@ -876,9 +976,6 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 		}
 		var key realtimeTripKey
 		if trip != nil {
-			if trip.ID.RouteID == "" {
-				trip.ID.RouteID = routes[trip.ID]
-			}
 			key = tripKey(*trip)
 			if trip.IsEntityInMessage {
 				if report, duplicated := duplicateRuns.reports[key]; duplicated && report.entityIndex != i {
@@ -1040,6 +1137,10 @@ func parseTripUpdate(tripUpdate *gtfsrt.TripUpdate, opts *ParseRealtimeOptions) 
 		if stopTimeEvent.Time != nil {
 			t := time.Unix(*stopTimeEvent.Time, 0).In(opts.timezoneOrUTC())
 			result.Time = &t
+		}
+		if stopTimeEvent.ScheduledTime != nil {
+			t := time.Unix(*stopTimeEvent.ScheduledTime, 0).In(opts.timezoneOrUTC())
+			result.ScheduledTime = &t
 		}
 		if stopTimeEvent.Delay != nil {
 			d := time.Duration(*stopTimeEvent.Delay) * time.Second
@@ -1256,7 +1357,7 @@ func parseAlertPeriods(ranges []*gtfsrt.TimeRange, timezone *time.Location) []Al
 	return periods
 }
 
-func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *ParseRealtimeOptions) (*Alert, []Trip) {
+func parseAlert(ID string, alert *gtfsrt.Alert, opts *ParseRealtimeOptions) (*Alert, []Trip) {
 	var informedEntities []AlertInformedEntity
 	var trips []Trip
 	var informedRoutes = make(map[string]bool)
@@ -1264,11 +1365,6 @@ func parseAlert(ID string, alert *gtfsrt.Alert, routes map[TripID]string, opts *
 	var informedRouteOrder []string
 	for _, entity := range alert.GetInformedEntity() {
 		tripIDOrNil := parseOptionalTripDescriptor(entity.Trip, opts)
-		if tripIDOrNil != nil && tripIDOrNil.ID != "" &&
-			tripIDOrNil.ScheduleRelationship == gtfsrt.TripDescriptor_SCHEDULED &&
-			tripIDOrNil.RouteID == "" {
-			tripIDOrNil.RouteID = routes[*tripIDOrNil]
-		}
 
 		// Handle the case where the trip descriptor's doesn't map to a trip instance but the route ID is not.
 		// In such cases, we can inform the route in one or both directions.

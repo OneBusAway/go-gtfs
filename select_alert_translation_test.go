@@ -11,6 +11,8 @@ func TestSelectAlertTranslation(t *testing.T) {
 		want  string
 	}{
 		{[]string{"FR", "en"}, "Français"},
+		{[]string{"fr-CA", "en"}, "Français"},
+		{[]string{"FR-CA-u-HC-h23", "en"}, "Français"},
 		{[]string{"de", "en"}, "English"},
 		{[]string{"de"}, "Default"},
 	} {

@@ -114,6 +114,12 @@ func TestHashTrip(t *testing.T) {
 			},
 		},
 		{
+			"stop_time_updates[0].arrival.scheduled_time",
+			func(t *Trip) any {
+				return &t.StopTimeUpdates[0].Arrival.ScheduledTime
+			},
+		},
+		{
 			"stop_time_updates[0].arrival.time",
 			func(t *Trip) any {
 				return &t.StopTimeUpdates[0].Arrival.Time
@@ -135,6 +141,12 @@ func TestHashTrip(t *testing.T) {
 			"stop_time_updates[0].departure",
 			func(t *Trip) any {
 				return &t.StopTimeUpdates[0].Departure
+			},
+		},
+		{
+			"stop_time_updates[0].departure.scheduled_time",
+			func(t *Trip) any {
+				return &t.StopTimeUpdates[0].Departure.ScheduledTime
 			},
 		},
 		{
@@ -365,14 +377,16 @@ func mkTrip(i int) Trip {
 				StopSequence: ptr(uint32(i + 3)),
 				StopID:       ptr("stop_time_updates.0.stop_id"),
 				Arrival: &StopTimeEvent{
-					Time:        ptr(mkTime(i + 4)),
-					Delay:       ptr(mkDuration(i + 5)),
-					Uncertainty: ptr(int32(i + 6)),
+					Time:          ptr(mkTime(i + 4)),
+					ScheduledTime: ptr(mkTime(i + 41)),
+					Delay:         ptr(mkDuration(i + 5)),
+					Uncertainty:   ptr(int32(i + 6)),
 				},
 				Departure: &StopTimeEvent{
-					Time:        ptr(mkTime(i + 7)),
-					Delay:       ptr(time.Hour * mkDuration(i+8)),
-					Uncertainty: ptr(int32(i + 9)),
+					Time:          ptr(mkTime(i + 7)),
+					ScheduledTime: ptr(mkTime(i + 42)),
+					Delay:         ptr(time.Hour * mkDuration(i+8)),
+					Uncertainty:   ptr(int32(i + 9)),
 				},
 				NyctTrack:      ptr("stop_time_updates.0.nyct_track"),
 				AssignedStopID: ptr("stop_time_updates.0.assigned_stop_id"),

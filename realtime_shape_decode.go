@@ -7,6 +7,8 @@ import (
 	gtfsrt "github.com/OneBusAway/go-gtfs/proto"
 )
 
+const realtimePolylineScale = 100_000
+
 // DecodeRealtimeShape converts a GTFS Realtime Shape's encoded polyline into
 // the same latitude and longitude representation used for static shapes.
 // It returns an error for a missing ID, fewer than two points, or invalid
@@ -29,11 +31,10 @@ func DecodeRealtimeShape(source *gtfsrt.Shape) (Shape, error) {
 		}
 		latitude += deltaLatitude
 		longitude += deltaLongitude
-		const scale = 100_000
-		if latitude < -90*scale || latitude > 90*scale || longitude < -180*scale || longitude > 180*scale {
+		if latitude < -90*realtimePolylineScale || latitude > 90*realtimePolylineScale || longitude < -180*realtimePolylineScale || longitude > 180*realtimePolylineScale {
 			return Shape{}, fmt.Errorf("realtime shape %q has out-of-range coordinates at point %d", id, len(points)+1)
 		}
-		points = append(points, ShapePoint{Latitude: float64(latitude) / scale, Longitude: float64(longitude) / scale})
+		points = append(points, ShapePoint{Latitude: float64(latitude) / realtimePolylineScale, Longitude: float64(longitude) / realtimePolylineScale})
 		remaining = rest
 	}
 	if len(points) < 2 {
