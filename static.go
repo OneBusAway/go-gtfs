@@ -2020,6 +2020,9 @@ func (refs stopTimeReferences) resolvePlace(stopID, locationID, groupID string) 
 		if place.stop == nil {
 			return stopTimePlace{}, fmt.Sprintf("unknown stop_id %q", stopID)
 		}
+		if place.stop.Type != StopType_Stop {
+			return stopTimePlace{}, fmt.Sprintf("stop_id %q is not a stop or platform (location_type 0)", stopID)
+		}
 	case locationID != "":
 		place.location = refs.locations[locationID]
 		if place.location == nil {
