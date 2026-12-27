@@ -59,3 +59,39 @@ func (trip *ScheduledTrip) RealtimeStartOffset(descriptor TripID, serviceDate ti
 	}
 	return 0, false
 }
+
+// ResolveRealtimeTrip finds a unique trip and first-departure offset for a
+// realtime descriptor on the given service date in the agency timezone.
+// A fixed scheduled trip without a trip ID must match route, direction,
+// start date, and start time. Frequency-based trips require a trip ID.
+// An unknown or ambiguous descriptor returns nil and a zero offset.
+func (feed *Static) ResolveRealtimeTrip(descriptor TripID, serviceDate time.Time) (*ScheduledTrip, time.Duration) {
+	idMissing := descriptor.ID == ""
+	if idMissing && (descriptor.ScheduleRelationship != gtfsrt.TripDescriptor_SCHEDULED ||
+		descriptor.RouteID == "" || descriptor.DirectionID == DirectionID_Unspecified ||
+		!descriptor.HasStartDate || !descriptor.HasStartTime) {
+		return nil, 0
+	}
+
+	var match *ScheduledTrip
+	var start time.Duration
+	for i := range feed.Trips {
+		trip := &feed.Trips[i]
+		candidate := descriptor
+		if idMissing {
+			if len(trip.Frequencies) != 0 || trip.DirectionId != descriptor.DirectionID {
+				continue
+			}
+			candidate.ID = trip.ID
+		}
+		offset, ok := trip.RealtimeStartOffset(candidate, serviceDate)
+		if !ok {
+			continue
+		}
+		if match != nil {
+			return nil, 0
+		}
+		match, start = trip, offset
+	}
+	return match, start
+}
