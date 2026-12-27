@@ -60,6 +60,9 @@ func newApp() *cli.App {
 				Name:      "realtime",
 				Usage:     "parse a GTFS realtime message",
 				ArgsUsage: "path",
+				Flags: []cli.Flag{
+					&cli.StringSliceFlag{Name: "language", Usage: "preferred alert language tag, in order (may be repeated)"},
+				},
 				Action: func(ctx *cli.Context) error {
 					args := ctx.Args()
 					if args.Len() == 0 {
@@ -79,18 +82,18 @@ func newApp() *cli.App {
 					if err != nil {
 						return fmt.Errorf("failed to parse message: %w", err)
 					}
-					fmt.Printf("Created at %s\n", realtime.CreatedAt)
-					fmt.Printf("%d trips:\n", len(realtime.Trips))
+					fmt.Fprintf(ctx.App.Writer, "Created at %s\n", realtime.CreatedAt)
+					fmt.Fprintf(ctx.App.Writer, "%d trips:\n", len(realtime.Trips))
 					for _, trip := range realtime.Trips {
-						fmt.Printf("- %s\n", formatTrip(trip, 2, ctx.Bool("verbose")))
+						fmt.Fprintf(ctx.App.Writer, "- %s\n", formatTrip(trip, 2, ctx.Bool("verbose")))
 					}
-					fmt.Printf("%d alerts:\n", len(realtime.Alerts))
+					fmt.Fprintf(ctx.App.Writer, "%d alerts:\n", len(realtime.Alerts))
 					for _, alert := range realtime.Alerts {
-						fmt.Printf("- %s\n", formatAlert(alert, 2))
+						fmt.Fprintf(ctx.App.Writer, "- %s\n", formatAlert(alert, 2, ctx.StringSlice("language")...))
 					}
-					fmt.Printf("%d vehicles:\n", len(realtime.Vehicles))
+					fmt.Fprintf(ctx.App.Writer, "%d vehicles:\n", len(realtime.Vehicles))
 					for _, vehicle := range realtime.Vehicles {
-						fmt.Printf("- %s\n", formatVehicle(vehicle, 2))
+						fmt.Fprintf(ctx.App.Writer, "- %s\n", formatVehicle(vehicle, 2))
 					}
 					return nil
 				},
@@ -227,15 +230,22 @@ func formatTrip(trip gtfs.Trip, indent int, printStopTimes bool) string {
 	return b.String()
 }
 
-func formatAlert(alert gtfs.Alert, indent int) string {
+func formatAlert(alert gtfs.Alert, indent int, languages ...string) string {
 	var header string
-	for _, message := range alert.Header {
-		if header == "" || len(message.Text) < len(header) {
-			header = message.Text
+	if len(languages) > 0 {
+		message, _ := gtfs.SelectAlertText(alert.Header, languages...)
+		header = message.Text
+	} else {
+		for _, message := range alert.Header {
+			if header == "" || len(message.Text) < len(header) {
+				header = message.Text
+			}
 		}
 	}
 	if len(header) > 100 {
-		header = header[:100] + "..."
+		if characters := []rune(header); len(characters) > 100 {
+			header = string(characters[:100]) + "..."
+		}
 	}
 	var b strings.Builder
 	tc := color.New(color.FgCyan)
