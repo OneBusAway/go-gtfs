@@ -124,6 +124,10 @@ func newApp() *cli.App {
 					}
 					fmt.Println("Building journal...")
 					j := journal.BuildJournal(source, time.Unix(0, 0), time.Now())
+					if stats := source.ReadStats(); stats.Unreadable+stats.Invalid > 0 {
+						_, _ = fmt.Fprintf(ctx.App.ErrWriter, "Skipped %d unreadable and %d invalid realtime snapshots.\n",
+							stats.Unreadable, stats.Invalid)
+					}
 					fmt.Println("Exporting journal to CSV format...")
 					export, err := j.ExportToCsv()
 					if err != nil {
