@@ -7,7 +7,7 @@ import (
 
 func TestUnknownFlexLocationGroupMembershipIsReported(t *testing.T) {
 	data := newFlexZipBuilder().
-		add("location_group_stops.txt", "location_group_id,stop_id", "gropu_1,stop_1", "group_1,stop_2").
+		add("location_group_stops.txt", "location_group_id,stop_id", "unlisted_group,stop_1", "group_1,stop_2").
 		build()
 	feed, err := ParseStatic(data, ParseStaticOptions{StopTimes: StopTimesNone})
 	if err != nil {
@@ -19,7 +19,7 @@ func TestUnknownFlexLocationGroupMembershipIsReported(t *testing.T) {
 	}
 	for _, warning := range feed.Warnings {
 		if warning.File == "location_group_stops.txt" && warning.RowNumber == 1 &&
-			strings.Contains(warning.Kind.Error(), "gropu_1") && strings.Contains(warning.Kind.Error(), "stop_1") {
+			strings.Contains(warning.Kind.Error(), "unlisted_group") && strings.Contains(warning.Kind.Error(), "stop_1") {
 			return
 		}
 	}
