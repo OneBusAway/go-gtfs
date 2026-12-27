@@ -1,5 +1,7 @@
 package gtfs
 
+import "math"
+
 // CumulativeDistancesMeters returns the sum of spherical segment distances
 // through each point of the shape. The first point has distance zero. The
 // values are geometric measurements in meters. Existing GTFS distance values
@@ -20,4 +22,15 @@ func (shape Shape) CumulativeDistancesMeters() ([]float64, bool) {
 		}
 	}
 	return distances, true
+}
+
+func greatCircleDistanceMeters(latitude, longitude, otherLatitude, otherLongitude float64) float64 {
+	if latitude == otherLatitude && math.Abs(latitude) == 90 {
+		return 0
+	}
+	halfLat := math.Sin(degreesToRadians * (otherLatitude - latitude) / 2)
+	deltaLon := math.Remainder(otherLongitude-longitude, 360)
+	halfLon := math.Sin(degreesToRadians * deltaLon / 2)
+	h := halfLat*halfLat + halfLon*halfLon*math.Cos(latitude*degreesToRadians)*math.Cos(otherLatitude*degreesToRadians)
+	return 2 * sphericalEarthRadiusMeters * math.Asin(math.Sqrt(min(1, h)))
 }

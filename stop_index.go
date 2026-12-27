@@ -60,7 +60,7 @@ func (index *StopIndex) Nearby(latitude, longitude, radiusMeters float64, limit 
 		if candidate.latitude > upper {
 			break
 		}
-		if distance := greatCircleDistanceMeters(latitude, longitude, candidate.latitude, candidate.longitude); distance <= radiusMeters {
+		if distance := stopDistanceMeters(latitude, longitude, candidate); distance <= radiusMeters {
 			nearby = append(nearby, NearbyStop{Stop: candidate.stop, DistanceMeters: distance})
 		}
 	}
@@ -77,13 +77,6 @@ func validStopCoordinates(latitude, longitude float64) bool {
 	return latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180
 }
 
-func greatCircleDistanceMeters(latitude, longitude, otherLatitude, otherLongitude float64) float64 {
-	if latitude == otherLatitude && math.Abs(latitude) == 90 {
-		return 0
-	}
-	halfLat := math.Sin(degreesToRadians * (otherLatitude - latitude) / 2)
-	deltaLon := math.Remainder(otherLongitude-longitude, 360)
-	halfLon := math.Sin(degreesToRadians * deltaLon / 2)
-	h := halfLat*halfLat + halfLon*halfLon*math.Cos(latitude*degreesToRadians)*math.Cos(otherLatitude*degreesToRadians)
-	return 2 * sphericalEarthRadiusMeters * math.Asin(math.Sqrt(min(1, h)))
+func stopDistanceMeters(latitude, longitude float64, candidate indexedStopPosition) float64 {
+	return greatCircleDistanceMeters(latitude, longitude, candidate.latitude, candidate.longitude)
 }
