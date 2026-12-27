@@ -19,6 +19,8 @@ type staticScheduleDiff struct {
 	Changed        []changedTrip `json:"changed_trips"`
 	BeforeWarnings int           `json:"before_warnings"`
 	AfterWarnings  int           `json:"after_warnings"`
+	BeforeRepeated []string      `json:"before_repeated_trips"`
+	AfterRepeated  []string      `json:"after_repeated_trips"`
 }
 
 type changedTrip struct {
@@ -68,13 +70,10 @@ func compareSchedules(before, after *gtfs.Static) staticScheduleDiff {
 		BeforeWarnings: len(before.Warnings), AfterWarnings: len(after.Warnings),
 	}
 	beforeCalendars, afterCalendars := canonicalCalendars(before), canonicalCalendars(after)
-	beforeTrips := make(map[string]*gtfs.ScheduledTrip, len(before.Trips))
-	for i := range before.Trips {
-		trip := &before.Trips[i]
-		beforeTrips[trip.ID] = trip
-	}
-	for i := range after.Trips {
-		trip := &after.Trips[i]
+	var beforeTrips, afterTrips map[string]*gtfs.ScheduledTrip
+	beforeTrips, result.BeforeRepeated = tripsByID(before)
+	afterTrips, result.AfterRepeated = tripsByID(after)
+	for _, trip := range afterTrips {
 		prior := beforeTrips[trip.ID]
 		if prior == nil {
 			result.Added = append(result.Added, trip.ID)
@@ -82,7 +81,7 @@ func compareSchedules(before, after *gtfs.Static) staticScheduleDiff {
 		}
 		delete(beforeTrips, trip.ID)
 		var changes []string
-		if tripAttributes(prior) != tripAttributes(trip) {
+		if !reflect.DeepEqual(tripAttributes(prior), tripAttributes(trip)) {
 			changes = append(changes, "trips")
 		}
 		if !reflect.DeepEqual(beforeCalendars[prior.Service.Id], afterCalendars[trip.Service.Id]) {
@@ -109,6 +108,23 @@ func compareSchedules(before, after *gtfs.Static) staticScheduleDiff {
 	return result
 }
 
+// tripsByID indexes a feed's trips and returns the sorted IDs that more than one
+// trip uses. The last trip with an ID is kept, because the parser gives it the
+// stop times.
+func tripsByID(feed *gtfs.Static) (map[string]*gtfs.ScheduledTrip, []string) {
+	trips := make(map[string]*gtfs.ScheduledTrip, len(feed.Trips))
+	repeated := []string{}
+	for i := range feed.Trips {
+		trip := &feed.Trips[i]
+		if trips[trip.ID] != nil {
+			repeated = append(repeated, trip.ID)
+		}
+		trips[trip.ID] = trip
+	}
+	slices.Sort(repeated)
+	return trips, slices.Compact(repeated)
+}
+
 func canonicalCalendars(feed *gtfs.Static) map[string]gtfs.Service {
 	out := make(map[string]gtfs.Service, len(feed.Services))
 	for _, service := range feed.Services {
@@ -124,11 +140,17 @@ func canonicalCalendars(feed *gtfs.Static) map[string]gtfs.Service {
 type tripScheduleAttributes struct {
 	route, agency, timezone, headsign, shortName, block string
 	direction                                           gtfs.DirectionID
+	wheelchair                                          gtfs.WheelchairBoarding
+	bikes                                               gtfs.BikesAllowed
+	cars                                                gtfs.CarsAllowed
+	safeDurationFactor, safeDurationOffset              *float64
 }
 
 func tripAttributes(trip *gtfs.ScheduledTrip) tripScheduleAttributes {
 	attributes := tripScheduleAttributes{
 		route: trip.Route.Id, headsign: trip.Headsign, shortName: trip.ShortName, block: trip.BlockID, direction: trip.DirectionId,
+		wheelchair: trip.WheelchairAccessible, bikes: trip.BikesAllowed, cars: trip.CarsAllowed,
+		safeDurationFactor: trip.SafeDurationFactor, safeDurationOffset: trip.SafeDurationOffset,
 	}
 	if agency := trip.Route.Agency; agency != nil {
 		attributes.agency = agency.Id
@@ -144,6 +166,9 @@ type stopScheduleAttributes struct {
 	windowStart, windowEnd                               *time.Duration
 	pickup, dropOff, continuousPickup, continuousDropOff gtfs.PickupDropOffPolicy
 	exact                                                bool
+	pickupRule, dropOffRule                              string
+	shapeDistance                                        *float64
+	safeDurationFactor, safeDurationOffset               *float64
 }
 
 func stopAttributes(visit gtfs.ScheduledStopTime) stopScheduleAttributes {
@@ -152,6 +177,7 @@ func stopAttributes(visit gtfs.ScheduledStopTime) stopScheduleAttributes {
 		windowStart: visit.StartPickupDropOffWindow(), windowEnd: visit.EndPickupDropOffWindow(),
 		pickup: visit.PickupType, dropOff: visit.DropOffType, continuousPickup: visit.ContinuousPickup,
 		continuousDropOff: visit.ContinuousDropOff, exact: visit.ExactTimes,
+		shapeDistance: visit.ShapeDistanceTraveled, safeDurationFactor: visit.SafeDurationFactor(), safeDurationOffset: visit.SafeDurationOffset(),
 	}
 	if visit.Stop != nil {
 		attributes.stop = visit.Stop.Id
@@ -161,6 +187,12 @@ func stopAttributes(visit gtfs.ScheduledStopTime) stopScheduleAttributes {
 	}
 	if group := visit.LocationGroup(); group != nil {
 		attributes.group = group.Id
+	}
+	if rule := visit.PickupBookingRule(); rule != nil {
+		attributes.pickupRule = rule.Id
+	}
+	if rule := visit.DropOffBookingRule(); rule != nil {
+		attributes.dropOffRule = rule.Id
 	}
 	return attributes
 }

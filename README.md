@@ -102,8 +102,12 @@ fmt.Printf("The SF BART currently has %d trains running or scheduled\n", len(rea
 
 Run `go run ./cmd diff-static before.zip after.zip` to get a JSON report of
 added, removed, and changed trips. The report identifies changes to trip
-metadata, active service dates, stop times, and frequency windows, and includes
-the warning count for each feed.
+metadata, the calendar definition, stop times, and frequency windows, and
+includes the warning count for each feed. Shapes aren't compared.
+
+The calendar check compares how a service is written, not the dates that result,
+so a later `end_date` is reported as a change. A `trip_id` that a feed repeats is
+listed separately, and only its last trip is compared.
 
 ## Supported GTFS Schedule files
 
