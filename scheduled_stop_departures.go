@@ -17,8 +17,11 @@ type ScheduledDeparture struct {
 // ScheduledDeparturesAt returns a stop's scheduled departures on one service
 // date in time order. Supply a stop from this feed and a date in the agency
 // timezone. The offset interval [from, to) is measured from the GTFS service
-// day's start and may extend past 24 hours. Exact frequency windows produce
-// scheduled runs, while headway-only service and Flex windows are omitted.
+// day's start and may extend past 24 hours. The supplied stop must be the
+// exact boarding stop. A parent station does not include its platforms.
+// Trips loaded with StopTimesStopsOnly have no departure times to query.
+// Exact frequency windows produce scheduled runs. Terminal visits,
+// headway-only service, and Flex windows are omitted.
 func (feed *Static) ScheduledDeparturesAt(stop *Stop, date time.Time, from, to time.Duration) []ScheduledDeparture {
 	if stop == nil || date.IsZero() || from < 0 || to <= from {
 		return nil
@@ -31,7 +34,7 @@ func (feed *Static) ScheduledDeparturesAt(stop *Stop, date time.Time, from, to t
 			continue
 		}
 		first := trip.StopTimes[0].DepartureTime
-		for j := range trip.StopTimes {
+		for j := range trip.StopTimes[:len(trip.StopTimes)-1] {
 			visit := &trip.StopTimes[j]
 			if visit.Stop != stop || visit.PickupType == PickupDropOffPolicy_No || visit.IsWindowed() {
 				continue
