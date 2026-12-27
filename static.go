@@ -1802,6 +1802,11 @@ func parseCalendarDates(
 
 		// Only exception types 1 and 2 are valid calendar exceptions.
 		if exceptionType != "1" && exceptionType != "2" {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.CalendarDateInvalidExceptionType{
+				ServiceID: serviceId,
+				Date:      date.Format("20060102"),
+				Value:     exceptionType,
+			}))
 			continue
 		}
 
