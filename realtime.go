@@ -96,6 +96,10 @@ type Trip struct {
 	// trips not parsed from a trip update (see IsEntityInMessage).
 	EntityIndex int
 
+	// EntityID and IsDeleted describe the trip update's feed entity when
+	// PreserveSourceEntityMetadata is enabled. Inferred trips leave both unset.
+	EntityID          string
+	IsDeleted         bool
 	IsEntityInMessage bool
 }
 
@@ -283,6 +287,10 @@ type Vehicle struct {
 	// MultiCarriageDetails lists carriages in the order reported by the feed.
 	MultiCarriageDetails []*gtfsrt.VehiclePosition_CarriageDetails
 
+	// EntityID and IsDeleted describe the vehicle position's feed entity when
+	// PreserveSourceEntityMetadata is enabled. Inferred vehicles leave both unset.
+	EntityID          string
+	IsDeleted         bool
 	IsEntityInMessage bool
 }
 
@@ -459,6 +467,10 @@ type ParseRealtimeOptions struct {
 	//
 	// It can be nil, in which case UTC will used.
 	Timezone *time.Location
+
+	// PreserveSourceEntityMetadata populates EntityID and IsDeleted on
+	// accepted trip updates and vehicle positions. It does not apply patches.
+	PreserveSourceEntityMetadata bool
 
 	// The GTFS Realtime extension to use when parsing.
 	//
@@ -940,9 +952,17 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			trip, vehicle, ok = parseTripUpdate(tripUpdate, opts)
 			if trip != nil {
 				trip.EntityIndex = entityIndexes[i]
+				if opts.PreserveSourceEntityMetadata {
+					trip.EntityID = entity.GetId()
+					trip.IsDeleted = entity.GetIsDeleted()
+				}
 			}
 		} else if vehiclePosition := entity.Vehicle; vehiclePosition != nil {
 			trip, vehicle = parseVehicle(vehiclePosition, opts)
+			if opts.PreserveSourceEntityMetadata {
+				vehicle.EntityID = entity.GetId()
+				vehicle.IsDeleted = entity.GetIsDeleted()
+			}
 			ok = true
 		} else if entityAlert := entity.Alert; entityAlert != nil {
 			alert, alertTrips = parseAlert(entity.GetId(), entityAlert, opts)
