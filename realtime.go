@@ -341,22 +341,23 @@ type Alert struct {
 }
 
 // ActiveAt reports whether the alert should be displayed at the given time.
-// It uses communication periods when present and falls back to legacy active
-// periods. Without either kind of window, the alert may be displayed at any
-// time. Starts are inclusive, ends are exclusive, and deleted alerts are inactive.
+// It uses valid communication periods and falls back to legacy active
+// periods. An alert with no supplied display windows may be displayed at any
+// time. Invalid windows do not match. Starts are inclusive and ends exclusive.
 func (alert Alert) ActiveAt(at time.Time) bool {
 	if alert.IsDeleted {
 		return false
 	}
 	periods := alert.CommunicationPeriods
-	if len(periods) == 0 {
+	hasValidPeriod := slices.ContainsFunc(periods, func(period AlertActivePeriod) bool { return !period.Invalid })
+	if !hasValidPeriod && len(alert.ActivePeriods) > 0 {
 		periods = alert.ActivePeriods
 	}
 	if len(periods) == 0 {
 		return true
 	}
 	for _, period := range periods {
-		if (period.StartsAt == nil || !at.Before(*period.StartsAt)) &&
+		if !period.Invalid && (period.StartsAt == nil || !at.Before(*period.StartsAt)) &&
 			(period.EndsAt == nil || at.Before(*period.EndsAt)) {
 			return true
 		}
@@ -400,6 +401,9 @@ const (
 type AlertActivePeriod struct {
 	StartsAt *time.Time
 	EndsAt   *time.Time
+	// Invalid marks a malformed wire interval. Any usable boundary is
+	// retained for inspection, but the period cannot match a display time.
+	Invalid bool
 }
 
 type AlertInformedEntity struct {
@@ -1350,10 +1354,15 @@ func parseVehicleDescriptor(vehicleDesc *gtfsrt.VehicleDescriptor) *VehicleID {
 func parseAlertPeriods(ranges []*gtfsrt.TimeRange, timezone *time.Location) []AlertActivePeriod {
 	var periods []AlertActivePeriod
 	for _, window := range ranges {
-		periods = append(periods, AlertActivePeriod{
-			StartsAt: convertOptionalTimestamp(window.Start, timezone),
-			EndsAt:   convertOptionalTimestamp(window.End, timezone),
-		})
+		if window == nil {
+			periods = append(periods, AlertActivePeriod{Invalid: true})
+			continue
+		}
+		start := convertOptionalTimestamp(window.Start, timezone)
+		end := convertOptionalTimestamp(window.End, timezone)
+		invalid := (window.Start != nil && start == nil) || (window.End != nil && end == nil) ||
+			(start == nil && end == nil) || (start != nil && end != nil && !start.Before(*end))
+		periods = append(periods, AlertActivePeriod{StartsAt: start, EndsAt: end, Invalid: invalid})
 	}
 	return periods
 }
@@ -1467,7 +1476,7 @@ func parseAlert(ID string, alert *gtfsrt.Alert, opts *ParseRealtimeOptions) (*Al
 		ID:                   ID,
 		ActivePeriods:        parseAlertPeriods(alert.GetActivePeriod(), opts.timezoneOrUTC()),
 		CommunicationPeriods: parseAlertPeriods(alert.GetCommunicationPeriod(), opts.timezoneOrUTC()),
-		ImpactPeriods:        parseAlertPeriods(alert.GetImpactPeriod(), opts.timezoneOrUTC()),
+		ImpactPeriods:        slices.DeleteFunc(parseAlertPeriods(alert.GetImpactPeriod(), opts.timezoneOrUTC()), func(period AlertActivePeriod) bool { return period.Invalid }),
 		Cause:                alert.GetCause(),
 		Effect:               alert.GetEffect(),
 		SeverityLevel:        alert.SeverityLevel,
