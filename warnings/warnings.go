@@ -130,6 +130,14 @@ func (w CalendarInvalidWeekday) Error() string {
 	return fmt.Sprintf("calendar service %q has invalid %s flag %q; row ignored", w.ServiceID, w.Column, w.Value)
 }
 
+// CalendarDateInvalidExceptionType reports a row ignored because its
+// exception_type is neither 1 (add service) nor 2 (remove service).
+type CalendarDateInvalidExceptionType struct{ ServiceID, Date, Value string }
+
+func (w CalendarDateInvalidExceptionType) Error() string {
+	return fmt.Sprintf("calendar service %q on %s has invalid exception_type %q; row ignored", w.ServiceID, w.Date, w.Value)
+}
+
 // CalendarDateDuplicate is raised when a calendar_dates.txt row has the
 // same (service_id, date) pair as an earlier row.
 //
