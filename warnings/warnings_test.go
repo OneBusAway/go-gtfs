@@ -67,6 +67,7 @@ func TestFlexWarningKindsHaveMessages(t *testing.T) {
 		{CalendarDateInvalidExceptionType{ServiceID: "s", Date: "20261228", Value: "3"}, `calendar service "s" on 20261228 has invalid exception_type "3"; row ignored`},
 		{CalendarDateDuplicate{ServiceID: "S1", Date: "20261223", FirstExceptionType: "1", DuplicateExceptionType: "2", FirstRowNumber: 1}, `calendar_dates.txt has duplicate (service_id, date) pair ("S1", "20261223"): first row 1 has exception_type "1"; duplicate row has exception_type "2"`},
 		{FrequencyInvalidExactTimes{TripID: "t", Value: "2"}, `frequency for trip "t" has invalid exact_times "2"; read as frequency-based`},
+		{StopParentInvalid{StopID: "s", ParentID: "p"}, `stop "s" cannot use "p" as its parent_station because of their location types; link ignored`},
 		{StopParentCycle{StopID: "s", ParentID: "p"}, `stop "s" has a cyclic parent_station link to "p"; link ignored`},
 		{StopInvalidCoordinate{StopID: "s", Column: "stop_lat", Value: "91"}, `stop "s" has invalid stop_lat "91"; read as unset`},
 		{FeedInfoInvertedDates{}, "feed_end_date is before feed_start_date; both bounds read as unset"},

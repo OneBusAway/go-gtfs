@@ -436,21 +436,15 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			desc: "stop with parent",
+			desc: "stop with a non-station parent",
 			content: newZipBuilder().add(
 				"stops.txt",
 				"stop_id,parent_station\na,b\nb,",
 			).build(),
 			expected: &Static{
-				Stops: []Stop{
-					{
-						Id:     "a",
-						Parent: &Stop{Id: "b"},
-						Type:   StopType_Stop,
-					},
-					{
-						Id: "b",
-					},
+				Stops: []Stop{{Id: "a"}, {Id: "b"}},
+				Warnings: []warnings.StaticWarning{
+					warnings.NewFileWarning(constants.StopsFile, warnings.StopParentInvalid{StopID: "a", ParentID: "b"}),
 				},
 			},
 		},

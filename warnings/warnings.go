@@ -86,6 +86,17 @@ func (w StopParentCycle) Error() string {
 	return fmt.Sprintf("stop %q has a cyclic parent_station link to %q; link ignored", w.StopID, w.ParentID)
 }
 
+// StopParentInvalid reports a parent_station link removed because the
+// stop and parent location types cannot form that relationship.
+type StopParentInvalid struct {
+	StopID   string
+	ParentID string
+}
+
+func (w StopParentInvalid) Error() string {
+	return fmt.Sprintf("stop %q cannot use %q as its parent_station because of their location types; link ignored", w.StopID, w.ParentID)
+}
+
 type MissingColumns struct {
 	Columns []string
 }
