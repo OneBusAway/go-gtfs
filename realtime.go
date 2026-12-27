@@ -895,9 +895,10 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	}
 
 	skipOlderVehiclePositions(entities, shouldSkip)
+	// Before skipping older trip updates, which are matched by descriptor.
+	fillTripDescriptors(entities, shouldSkip, opts)
 	skipOlderTripUpdates(entities, shouldSkip, opts)
 	duplicateRuns := indexDuplicateRuns(entities, shouldSkip, opts)
-	fillTripDescriptors(entities, shouldSkip, opts)
 	tripsById := map[realtimeTripKey]*Trip{}
 	vehiclesByID := map[VehicleID]*Vehicle{}
 	tripIDToVehicleID := map[realtimeTripKey]VehicleID{}
