@@ -665,7 +665,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 			File: constants.RoutesFile,
 			Action: func(file *csv.File) (w []warnings.StaticWarning) {
 				var networkIDs []string
-				result.Routes, networkIDs = parseRoutes(file, result.Agencies, opts.PreserveRawRouteColors)
+				result.Routes, networkIDs, w = parseRoutes(file, result.Agencies, opts.PreserveRawRouteColors)
 				routeIdToRoute = routesByID(result.Routes)
 				if !networkFilesPresent {
 					result.Networks = networksFromRoutes(result.Routes, networkIDs)
@@ -1179,7 +1179,7 @@ func parseAgencies(csv *csv.File, defaultID string) ([]Agency, []warnings.Static
 
 // parseRoutes reads routes.txt. networkIDs holds each returned route's
 // network_id, or is nil when routes.txt has no network_id column.
-func parseRoutes(csv *csv.File, agencies []Agency, preserveRawRouteColors bool) (routes []Route, networkIDs []string) {
+func parseRoutes(csv *csv.File, agencies []Agency, preserveRawRouteColors bool) (routes []Route, networkIDs []string, w []warnings.StaticWarning) {
 	idColumn := csv.RequiredColumn("route_id")
 	agencyIDColumn := csv.OptionalColumn("agency_id")
 	colorColumn := csv.OptionalColumn("route_color")
@@ -1196,10 +1196,11 @@ func parseRoutes(csv *csv.File, agencies []Agency, preserveRawRouteColors bool) 
 	networkIDColumn := csv.OptionalColumn("network_id")
 	if err := csv.MissingRequiredColumns(); err != nil {
 		fmt.Println(err)
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	agencyIdToAgency := agenciesByID(agencies)
+	seen := make(map[string]struct{})
 	for csv.NextRow() {
 		routeID := idColumn.Read()
 		agencyID := agencyIDColumn.Read()
@@ -1244,12 +1245,17 @@ func parseRoutes(csv *csv.File, agencies []Agency, preserveRawRouteColors bool) 
 			log.Printf("Skipping route %+v because of missing keys %s", route, missingKeys)
 			continue
 		}
+		if _, exists := seen[routeID]; exists {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.DuplicateRouteID{RouteID: routeID}))
+			continue
+		}
+		seen[routeID] = struct{}{}
 		routes = append(routes, route)
 		if networkIDColumn.Exists() {
 			networkIDs = append(networkIDs, networkIDColumn.Read())
 		}
 	}
-	return routes, networkIDs
+	return routes, networkIDs, w
 }
 
 func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel map[string]*Level) ([]Stop, []warnings.StaticWarning) {
