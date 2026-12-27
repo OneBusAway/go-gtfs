@@ -17,8 +17,14 @@ func TestRealtimeAlertApplicability(t *testing.T) {
 				{AgencyId: proto.String("Metro"), RouteId: proto.String("R1"), RouteType: proto.Int32(3), DirectionId: proto.Uint32(0), StopId: proto.String("S1")},
 				{Trip: &gtfsrt.TripDescriptor{
 					TripId: proto.String("late-night"), StartDate: proto.String("20261229"), StartTime: proto.String("25:00:00"),
-					ScheduleRelationship: gtfsrt.TripDescriptor_CANCELED.Enum(),
+					ScheduleRelationship: gtfsrt.TripDescriptor_SCHEDULED.Enum(),
 				}},
+			}},
+		}, {
+			Id: proto.String("scheduled-report"),
+			TripUpdate: &gtfsrt.TripUpdate{Trip: &gtfsrt.TripDescriptor{
+				TripId: proto.String("late-night"), RouteId: proto.String("R2"),
+				StartDate: proto.String("20261229"), StartTime: proto.String("25:00:00"),
 			}},
 		}},
 	}
@@ -31,6 +37,9 @@ func TestRealtimeAlertApplicability(t *testing.T) {
 		t.Fatalf("parse alert: %+v, %v", feed, err)
 	}
 	alert := feed.Alerts[0]
+	if selector := alert.InformedEntities[1].TripID; selector == nil || selector.RouteID != "R2" {
+		t.Fatalf("fixture did not infer the trip route: %+v", selector)
+	}
 	bus, rail := RouteType_Bus, RouteType_Rail
 	date := time.Date(2026, time.December, 29, 0, 0, 0, 0, time.FixedZone("local", -8*3600))
 	trip := &TripID{ID: "late-night", HasStartDate: true, StartDate: date, HasStartTime: true, StartTime: 25 * time.Hour}
@@ -45,6 +54,8 @@ func TestRealtimeAlertApplicability(t *testing.T) {
 		{"unknown stop", AlertTarget{AgencyID: "Metro", RouteID: "R1", RouteType: &bus, DirectionID: DirectionID_False}, false},
 		{"separate selector matches scheduled instance", AlertTarget{Trip: trip}, true},
 		{"same id on wrong date", AlertTarget{Trip: &TripID{ID: "late-night", HasStartDate: true, StartDate: date.AddDate(0, 0, 1), HasStartTime: true, StartTime: 25 * time.Hour}}, false},
+		{"same id at wrong start time", AlertTarget{Trip: &TripID{ID: "late-night", HasStartDate: true, StartDate: date, HasStartTime: true, StartTime: 26 * time.Hour}}, false},
+		{"known route conflicts", AlertTarget{Trip: &TripID{ID: "late-night", RouteID: "R3", HasStartDate: true, StartDate: date, HasStartTime: true, StartTime: 25 * time.Hour}}, false},
 		{"date unknown", AlertTarget{Trip: &TripID{ID: "late-night", HasStartTime: true, StartTime: 25 * time.Hour}}, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
