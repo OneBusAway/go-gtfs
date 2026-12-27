@@ -48,6 +48,40 @@ func (feed *Static) PriorDayBookingWindow(rule BookingRule, travelDate time.Time
 	return window, true
 }
 
+// SameDayBookingWindow reports the advance booking window for a same-day
+// rule and a known pickup instant. Supply the travel service date in the
+// agency timezone, even if the actual pickup is after midnight. Minute-based
+// notice is measured as elapsed time before pickup. When the rule supplies
+// a prior-day opening time instead, it uses the travel service date.
+func (rule BookingRule) SameDayBookingWindow(serviceDate, pickup time.Time) (BookingWindow, bool) {
+	minimum := rule.PriorNoticeDurationMin
+	if rule.Type != BookingType_SameDay || serviceDate.IsZero() || pickup.IsZero() || minimum == nil || *minimum < 0 {
+		return BookingWindow{}, false
+	}
+	pickup = pickup.In(serviceDate.Location())
+	window := BookingWindow{ClosesAt: pickup.Add(-time.Duration(*minimum) * time.Minute)}
+	startDay, startTime := rule.PriorNoticeStartDay, rule.PriorNoticeStartTime
+	if maximum := rule.PriorNoticeDurationMax; maximum != nil {
+		if *maximum < *minimum || startDay != nil || startTime != nil {
+			return BookingWindow{}, false
+		}
+		window.OpensAt = pickup.Add(-time.Duration(*maximum) * time.Minute)
+	} else if startDay != nil || startTime != nil {
+		if startDay == nil || *startDay < 0 || startTime == nil || *startTime < 0 {
+			return BookingWindow{}, false
+		}
+		day := serviceDate.AddDate(0, 0, -int(*startDay))
+		if day.Year() < 1 {
+			return BookingWindow{}, false
+		}
+		window.OpensAt = ServiceTime(day, *startTime)
+		if window.OpensAt.After(window.ClosesAt) {
+			return BookingWindow{}, false
+		}
+	}
+	return window, true
+}
+
 func priorBookingTime(travelDate time.Time, days *int32, offset *time.Duration, service *Service) (time.Time, bool) {
 	if days == nil || *days < 1 || offset == nil || *offset < 0 {
 		return time.Time{}, false
