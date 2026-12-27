@@ -37,7 +37,7 @@ func NewStopIndex(feed *Static) *StopIndex {
 			continue
 		}
 		latitude, longitude := *stop.Latitude, *stop.Longitude
-		if validStopCoordinates(latitude, longitude) {
+		if validCoordinates(latitude, longitude) {
 			index.stops = append(index.stops, indexedStopPosition{stop: stop, latitude: latitude, longitude: longitude})
 		}
 	}
@@ -49,7 +49,7 @@ func NewStopIndex(feed *Static) *StopIndex {
 // Coordinates are latitude and longitude in degrees. Equal distances sort
 // by stop ID. Invalid coordinates, radii or limits return no results.
 func (index *StopIndex) Nearby(latitude, longitude, radiusMeters float64, limit int) []NearbyStop {
-	if !validStopCoordinates(latitude, longitude) || !(radiusMeters >= 0 && radiusMeters <= math.MaxFloat64) || limit <= 0 {
+	if !validCoordinates(latitude, longitude) || !(radiusMeters >= 0 && radiusMeters <= math.MaxFloat64) || limit <= 0 {
 		return nil
 	}
 	deltaLat := radiusMeters / sphericalEarthRadiusMeters / degreesToRadians
@@ -73,7 +73,7 @@ func (index *StopIndex) Nearby(latitude, longitude, radiusMeters float64, limit 
 	return nearby[:min(len(nearby), limit)]
 }
 
-func validStopCoordinates(latitude, longitude float64) bool {
+func validCoordinates(latitude, longitude float64) bool {
 	return latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180
 }
 
