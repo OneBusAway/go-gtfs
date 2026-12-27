@@ -30,17 +30,7 @@ func (feed *Static) pathwayRoute(from *Stop, destination func(*Stop) bool, allow
 		return nil, true
 	}
 
-	outgoing := make(map[*Stop][]*Pathway)
-	for i := range feed.Pathways {
-		pathway := &feed.Pathways[i]
-		if pathway.From == nil || pathway.To == nil {
-			continue
-		}
-		outgoing[pathway.From] = append(outgoing[pathway.From], pathway)
-		if pathway.IsBidirectional {
-			outgoing[pathway.To] = append(outgoing[pathway.To], pathway)
-		}
-	}
+	outgoing := feed.pathwaysByEndpoint()
 
 	previous := map[*Stop]PathwayStep{from: {}}
 	queue := []*Stop{from}
