@@ -1016,7 +1016,14 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 			}
 			return nil, fmt.Errorf("failed to read %q: %w", table.File, err)
 		}
+		if table.Discard == nil {
+			// An error here would reject the whole feed.
+			file.PadShortRows()
+		}
 		w := table.Action(file)
+		if count, first := file.ShortRows(); count > 0 {
+			w = append(w, warnings.NewFileWarning(table.File, warnings.ShortRows{Count: count, FirstRowNumber: first}))
+		}
 		if columns := file.UsedDuplicateColumns(); len(columns) > 0 {
 			w = append(w, warnings.NewHeaderWarning(file, warnings.DuplicateColumns{Columns: columns}))
 		}

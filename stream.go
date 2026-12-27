@@ -225,6 +225,8 @@ func (s *StaticStream) open(name constants.StaticFile) (*csv.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to read %q: %w", name, err)
 	}
+	// As parseStatic does for these files.
+	file.PadShortRows()
 	return file, nil
 }
 

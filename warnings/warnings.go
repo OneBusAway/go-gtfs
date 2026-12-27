@@ -154,6 +154,17 @@ func (w CalendarDateDuplicate) Error() string {
 	)
 }
 
+// ShortRows is raised once for a file with rows that have fewer fields than the
+// header. Their missing last fields are read as empty.
+type ShortRows struct {
+	Count          int
+	FirstRowNumber int
+}
+
+func (w ShortRows) Error() string {
+	return fmt.Sprintf("%d row(s) have fewer fields than the header, first at row %d; the missing fields are read as empty", w.Count, w.FirstRowNumber)
+}
+
 // FileUnreadable is raised when an optional file that only adds to the feed,
 // such as feed_info.txt, cannot be read as CSV, for example because a row has
 // the wrong number of fields. Rows after the error are ignored, and the rest
