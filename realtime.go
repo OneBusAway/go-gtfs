@@ -1286,14 +1286,21 @@ func parseTripDescriptor(tripDesc *gtfsrt.TripDescriptor, opts *ParseRealtimeOpt
 		DirectionID:          parseDirectionID_GTFSRealtime(tripDesc.DirectionId),
 		ScheduleRelationship: tripDesc.GetScheduleRelationship(),
 	}
+	startTime, startDate := tripDesc.StartTime, tripDesc.StartDate
 	if modified := tripDesc.GetModifiedTrip(); modified != nil {
 		id.ModifiedTrip = ModifiedTripSelector{
 			ModificationsID: modified.GetModificationsId(),
 			AffectedTripID:  modified.GetAffectedTripId(),
 		}
+		if modified.StartTime != nil {
+			startTime = modified.StartTime
+		}
+		if modified.StartDate != nil {
+			startDate = modified.StartDate
+		}
 	}
-	id.HasStartTime, id.StartTime = parseStartTime(tripDesc.StartTime)
-	id.HasStartDate, id.StartDate = parseStartDate(tripDesc.StartDate, opts.timezoneOrUTC())
+	id.HasStartTime, id.StartTime = parseStartTime(startTime)
+	id.HasStartDate, id.StartDate = parseStartDate(startDate, opts.timezoneOrUTC())
 	return id
 }
 

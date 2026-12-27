@@ -3264,8 +3264,12 @@ type TripDescriptor_ModifiedTripSelector struct {
 	ModificationsId *string `protobuf:"bytes,1,opt,name=modifications_id,json=modificationsId" json:"modifications_id,omitempty"`
 	// The trip_id from the GTFS feed that is modified by the modifications_id
 	AffectedTripId *string `protobuf:"bytes,2,opt,name=affected_trip_id,json=affectedTripId" json:"affected_trip_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The initially scheduled start time of the modified run.
+	StartTime *string `protobuf:"bytes,3,opt,name=start_time,json=startTime" json:"start_time,omitempty"`
+	// The service date of the modified run in YYYYMMDD format.
+	StartDate     *string `protobuf:"bytes,4,opt,name=start_date,json=startDate" json:"start_date,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TripDescriptor_ModifiedTripSelector) Reset() {
@@ -3308,6 +3312,20 @@ func (x *TripDescriptor_ModifiedTripSelector) GetModificationsId() string {
 func (x *TripDescriptor_ModifiedTripSelector) GetAffectedTripId() string {
 	if x != nil && x.AffectedTripId != nil {
 		return *x.AffectedTripId
+	}
+	return ""
+}
+
+func (x *TripDescriptor_ModifiedTripSelector) GetStartTime() string {
+	if x != nil && x.StartTime != nil {
+		return *x.StartTime
+	}
+	return ""
+}
+
+func (x *TripDescriptor_ModifiedTripSelector) GetStartDate() string {
+	if x != nil && x.StartDate != nil {
+		return *x.StartDate
 	}
 	return ""
 }
@@ -3779,7 +3797,7 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\tlongitude\x18\x02 \x02(\x02R\tlongitude\x12\x18\n" +
 	"\abearing\x18\x03 \x01(\x02R\abearing\x12\x1a\n" +
 	"\bodometer\x18\x04 \x01(\x01R\bodometer\x12\x14\n" +
-	"\x05speed\x18\x05 \x01(\x02R\x05speed*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xf7\x04\n" +
+	"\x05speed\x18\x05 \x01(\x02R\x05speed*\x06\b\xe8\a\x10\xd0\x0f*\x06\b\xa8F\x10\x90N\"\xb6\x05\n" +
 	"\x0eTripDescriptor\x12\x17\n" +
 	"\atrip_id\x18\x01 \x01(\tR\x06tripId\x12\x19\n" +
 	"\broute_id\x18\x05 \x01(\tR\arouteId\x12!\n" +
@@ -3789,10 +3807,14 @@ const file_proto_gtfs_realtime_proto_rawDesc = "" +
 	"\n" +
 	"start_date\x18\x03 \x01(\tR\tstartDate\x12j\n" +
 	"\x15schedule_relationship\x18\x04 \x01(\x0e25.transit_realtime.TripDescriptor.ScheduleRelationshipR\x14scheduleRelationship\x12Z\n" +
-	"\rmodified_trip\x18\a \x01(\v25.transit_realtime.TripDescriptor.ModifiedTripSelectorR\fmodifiedTrip\x1ak\n" +
+	"\rmodified_trip\x18\a \x01(\v25.transit_realtime.TripDescriptor.ModifiedTripSelectorR\fmodifiedTrip\x1a\xa9\x01\n" +
 	"\x14ModifiedTripSelector\x12)\n" +
 	"\x10modifications_id\x18\x01 \x01(\tR\x0fmodificationsId\x12(\n" +
-	"\x10affected_trip_id\x18\x02 \x01(\tR\x0eaffectedTripId\"\x8a\x01\n" +
+	"\x10affected_trip_id\x18\x02 \x01(\tR\x0eaffectedTripId\x12\x1d\n" +
+	"\n" +
+	"start_time\x18\x03 \x01(\tR\tstartTime\x12\x1d\n" +
+	"\n" +
+	"start_date\x18\x04 \x01(\tR\tstartDate\"\x8a\x01\n" +
 	"\x14ScheduleRelationship\x12\r\n" +
 	"\tSCHEDULED\x10\x00\x12\t\n" +
 	"\x05ADDED\x10\x01\x12\x0f\n" +
