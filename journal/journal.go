@@ -170,6 +170,18 @@ func journalTripIdentity(update *gtfs.Trip, feedTime time.Time) (uid, id string,
 
 	start = gtfs.ServiceTime(update.ID.StartDate, update.ID.StartTime)
 	id = update.ID.ID
+	if selector := update.ID.ModifiedTrip; selector.AffectedTripID != "" {
+		var date, offset string
+		if update.ID.HasStartDate {
+			date = update.ID.StartDate.Format("20060102")
+		}
+		if update.ID.HasStartTime {
+			offset = update.ID.StartTime.String()
+		}
+		// The same wall-clock instant can belong to different service days.
+		return fmt.Sprintf("modified:%q/%q/%s/%s", selector.ModificationsID, selector.AffectedTripID,
+			date, offset), selector.AffectedTripID, start
+	}
 	if id == "" && update.ID.RouteID != "" && update.ID.DirectionID != gtfs.DirectionID_Unspecified &&
 		update.ID.HasStartDate && update.ID.HasStartTime {
 		// Include the service date and offset separately: 25:00 and the
