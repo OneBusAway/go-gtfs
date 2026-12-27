@@ -24,6 +24,7 @@ func TestProjectStopUpdatesPropagatesUntilAnExplicitBoundary(t *testing.T) {
 		StopTimeUpdate: []*gtfsrt.TripUpdate_StopTimeUpdate{
 			{StopId: ptr("B"), Arrival: &gtfsrt.TripUpdate_StopTimeEvent{Time: ptr(date.Add(start + 12*time.Minute).Unix()), Delay: ptr(int32(0))}},
 			{StopId: ptr("A"), StopSequence: ptr(uint32(30)), ScheduleRelationship: gtfsrt.TripUpdate_StopTimeUpdate_SKIPPED.Enum()},
+			{StopSequence: ptr(uint32(40)), Departure: &gtfsrt.TripUpdate_StopTimeEvent{Delay: ptr(int32(180))}},
 			{StopSequence: ptr(uint32(50)), ScheduleRelationship: gtfsrt.TripUpdate_StopTimeUpdate_NO_DATA.Enum()},
 			{StopSequence: ptr(uint32(70)), Departure: &gtfsrt.TripUpdate_StopTimeEvent{Delay: ptr(int32(0))}},
 			{StopSequence: ptr(uint32(90)), ScheduleRelationship: gtfsrt.TripUpdate_StopTimeUpdate_SCHEDULED.Enum()},
@@ -44,8 +45,8 @@ func TestProjectStopUpdatesPropagatesUntilAnExplicitBoundary(t *testing.T) {
 		}
 		return int(prediction.Sub(date.Add(start)) / time.Minute)
 	}
-	wantArrivals := []int{1, 12, -1, 32, -1, -1, -1, 70, -1, -1}
-	wantDepartures := []int{1, -1, -1, 32, -1, -1, 60, 70, -1, -1}
+	wantArrivals := []int{1, 12, -1, 32, -1, -1, -1, 70, 80, 90}
+	wantDepartures := []int{1, 12, -1, 33, -1, -1, 60, 70, 80, 90}
 	if len(got) != len(wantArrivals) {
 		t.Fatalf("got %d visits, want %d", len(got), len(wantArrivals))
 	}

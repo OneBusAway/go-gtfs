@@ -20,8 +20,9 @@ type PredictedVisit struct {
 
 // ProjectStopUpdates applies realtime stop updates to a fixed scheduled trip
 // on the given service date. Supply matching updates and a date in the agency
-// timezone. A scheduled or no-data update supersedes the optional trip delay. A skipped stop preserves the current delay
-// for subsequent visits. Ambiguous or duplicate stop references are errors.
+// timezone. A usable prediction sets the delay for subsequent events. A
+// no-data update clears the delay, while a skipped stop preserves it.
+// Ambiguous or duplicate stop references are errors.
 func (trip *ScheduledTrip) ProjectStopUpdates(date time.Time, updates []StopTimeUpdate, tripDelay *time.Duration) ([]PredictedVisit, error) {
 	if trip == nil || date.IsZero() || len(trip.StopTimes) == 0 || len(trip.Frequencies) != 0 {
 		return nil, fmt.Errorf("projection requires a service date and fixed scheduled visits")
@@ -50,12 +51,26 @@ func (trip *ScheduledTrip) ProjectStopUpdates(date time.Time, updates []StopTime
 		case update.ScheduleRelationship == gtfsrt.TripUpdate_StopTimeUpdate_NO_DATA:
 			delay = nil
 		case update.ScheduleRelationship == gtfsrt.TripUpdate_StopTimeUpdate_SCHEDULED:
-			var departureDelay *time.Duration
-			visit.Arrival, delay = stopEventPrediction(update.Arrival, scheduledArrival)
-			visit.Departure, departureDelay = stopEventPrediction(update.Departure, scheduledDeparture)
-			if visit.Departure != nil {
+			arrival, arrivalDelay := stopEventPrediction(update.Arrival, scheduledArrival)
+			if arrivalDelay != nil {
+				delay = arrivalDelay
+			}
+			if arrival == nil && delay != nil {
+				predicted := scheduledArrival.Add(*delay)
+				arrival = &predicted
+			}
+			departure, departureDelay := stopEventPrediction(update.Departure, scheduledDeparture)
+			if departure == nil && delay != nil {
+				predicted := scheduledDeparture.Add(*delay)
+				if arrival != nil && predicted.Before(*arrival) {
+					predicted = *arrival
+				}
+				departure = &predicted
+			}
+			if departureDelay != nil {
 				delay = departureDelay
 			}
+			visit.Arrival, visit.Departure = arrival, departure
 		default:
 			return nil, fmt.Errorf("invalid realtime relationship for scheduled stop sequence %d", stop.StopSequence)
 		}
@@ -69,11 +84,12 @@ func stopEventPrediction(event *StopTimeEvent, scheduled time.Time) (*time.Time,
 		return nil, nil
 	}
 	if event.Time != nil {
-		delay := event.Time.Sub(scheduled)
-		if !scheduled.Add(delay).Equal(*event.Time) {
-			return event.Time, nil
+		predicted := *event.Time
+		delay := predicted.Sub(scheduled)
+		if !scheduled.Add(delay).Equal(predicted) {
+			return &predicted, nil
 		}
-		return event.Time, &delay
+		return &predicted, &delay
 	}
 	if event.Delay != nil {
 		predicted := scheduled.Add(*event.Delay)
