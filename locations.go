@@ -229,11 +229,27 @@ func normalisePolygons(polygons [][][][]float64) ([][][][2]float64, []string, er
 					ringIndex,
 				)
 			}
+			if !ringEnclosesArea(points) {
+				return nil, nil, fmt.Errorf("ring %d does not enclose an area", ringIndex)
+			}
 			polygon = append(polygon, points)
 		}
 		result = append(result, polygon)
 	}
 	return result, droppedHoles, nil
+}
+
+// ringEnclosesArea checks the signed area of a closed ring. Translating the
+// coordinates to the first vertex avoids subtracting products of large
+// absolute coordinates for small service zones. Either winding is accepted.
+func ringEnclosesArea(ring [][2]float64) bool {
+	origin := ring[0]
+	var area float64
+	for i := 2; i < len(ring)-1; i++ {
+		a, b := ring[i-1], ring[i]
+		area += (a[0]-origin[0])*(b[1]-origin[1]) - (a[1]-origin[1])*(b[0]-origin[0])
+	}
+	return area != 0
 }
 
 // samePosition reports whether two GeoJSON positions contain identical
