@@ -73,12 +73,25 @@ type vehicleAssignmentSource interface {
 	VehiclePresenceIndicatesAssignment() bool
 }
 
+// DirectoryReadStats counts archive snapshots processed by a directory
+// source. Unreadable and invalid files are skipped so later snapshots can
+// still contribute to the journal.
+type DirectoryReadStats struct {
+	Parsed     int
+	Unreadable int
+	Invalid    int
+}
+
 type DirectoryGtfsrtSource struct {
 	opts      gtfs.ParseRealtimeOptions
 	baseDir   string
 	fileNames []string
-	startLen  int
-	t         time.Time
+	stats     DirectoryReadStats
+}
+
+// ReadStats reports the counts accumulated by calls to Next.
+func (s *DirectoryGtfsrtSource) ReadStats() DirectoryReadStats {
+	return s.stats
 }
 
 func NewDirectoryGtfsrtSource(baseDir string) (*DirectoryGtfsrtSource, error) {
@@ -97,12 +110,12 @@ func NewDirectoryGtfsrtSourceWithOptions(baseDir string, opts gtfs.ParseRealtime
 	source := &DirectoryGtfsrtSource{
 		baseDir: baseDir,
 		opts:    opts,
-		t:       time.Now(),
 	}
 	for _, file := range files {
-		source.fileNames = append(source.fileNames, file.Name())
+		if !file.IsDir() {
+			source.fileNames = append(source.fileNames, file.Name())
+		}
 	}
-	source.startLen = len(source.fileNames)
 	sort.Strings(source.fileNames)
 	return source, nil
 }
@@ -123,21 +136,15 @@ func (s *DirectoryGtfsrtSource) Next() *gtfs.Realtime {
 		s.fileNames = s.fileNames[1:]
 		b, err := os.ReadFile(filePath)
 		if err != nil {
-			// TODO: debug logging
-			// log.Printf("Failed to read %s: %s", filePath, err)
+			s.stats.Unreadable++
 			continue
 		}
 		result, err := gtfs.ParseRealtime(b, &s.opts)
 		if err != nil {
-			// TODO: debug logging
-			// log.Printf("Failed to parse %s as a GTFS Realtime message: %s", filePath, err)
+			s.stats.Invalid++
 			continue
 		}
-		if time.Since(s.t) >= time.Second {
-			// TODO: debug logging
-			// log.Printf("Processed %d/%d files\n", s.startLen-len(s.fileNames), s.startLen)
-			s.t = time.Now()
-		}
+		s.stats.Parsed++
 		return result
 	}
 }
