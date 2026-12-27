@@ -442,24 +442,39 @@ type AlertText struct {
 // If none match, an untagged translation takes priority over the first
 // available translation. An empty list has no result.
 func SelectAlertText(texts []AlertText, preferences ...string) (AlertText, bool) {
+	return selectAlertTranslation(texts, preferences, func(text AlertText) string {
+		return text.Language
+	})
+}
+
+// SelectAlertImage applies the same language preferences and fallbacks as
+// SelectAlertText to an alert's localized images. An empty list has no result.
+func SelectAlertImage(images []AlertImage, preferences ...string) (AlertImage, bool) {
+	return selectAlertTranslation(images, preferences, func(image AlertImage) string {
+		return image.Language
+	})
+}
+
+func selectAlertTranslation[T any](choices []T, preferences []string, language func(T) string) (T, bool) {
 	for _, preference := range preferences {
 		for tag := range languageTagFallbacks(preference) {
-			for _, text := range texts {
-				if strings.EqualFold(tag, text.Language) {
-					return text, true
+			for _, choice := range choices {
+				if strings.EqualFold(tag, language(choice)) {
+					return choice, true
 				}
 			}
 		}
 	}
-	for _, text := range texts {
-		if text.Language == "" {
-			return text, true
+	for _, choice := range choices {
+		if language(choice) == "" {
+			return choice, true
 		}
 	}
-	if len(texts) == 0 {
-		return AlertText{}, false
+	if len(choices) == 0 {
+		var zero T
+		return zero, false
 	}
-	return texts[0], true
+	return choices[0], true
 }
 
 type ParseRealtimeOptions struct {
