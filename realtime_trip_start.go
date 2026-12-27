@@ -14,7 +14,7 @@ import (
 // This resolves scheduled or unscheduled instances of the original template.
 func (trip *ScheduledTrip) RealtimeStartOffset(descriptor TripID, serviceDate time.Time) (time.Duration, bool) {
 	if trip == nil || descriptor.ID == "" || descriptor.ID != trip.ID || serviceDate.IsZero() ||
-		trip.Service == nil || !trip.Service.ActiveOn(serviceDate) || len(trip.StopTimes) == 0 || trip.StopTimes[0].IsWindowed() ||
+		trip.Service == nil || !trip.Service.ActiveOn(serviceDate) || len(trip.StopTimes) == 0 || trip.StopTimes[0].IsWindowed() || trip.StopTimes[0].TimesMissing ||
 		descriptor.ModifiedTrip != (ModifiedTripSelector{}) {
 		return 0, false
 	}

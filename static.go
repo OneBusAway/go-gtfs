@@ -294,6 +294,9 @@ func (trip ScheduledTrip) TimesAtDeparture(stopIndex int, firstDeparture time.Du
 		return 0, 0, false
 	}
 	first, stop := trip.StopTimes[0], trip.StopTimes[stopIndex]
+	if first.TimesMissing || stop.TimesMissing {
+		return 0, 0, false
+	}
 	if (stopIndex > 0 && stop.ArrivalTime < first.DepartureTime) || first.DepartureTime < 0 || stop.ArrivalTime < 0 || stop.DepartureTime < stop.ArrivalTime ||
 		(first.Flex != nil && first.Flex.StartPickupDropOffWindow != nil) || (stop.Flex != nil && stop.Flex.StartPickupDropOffWindow != nil) {
 		return 0, 0, false
@@ -336,6 +339,9 @@ type ScheduledStopTime struct {
 	ContinuousDropOff     PickupDropOffPolicy
 	ShapeDistanceTraveled *float64
 	ExactTimes            bool
+	// TimesMissing marks a fixed visit whose schedule is still unknown
+	// after interpolation. Its zero offsets do not represent midnight.
+	TimesMissing bool
 	// Flex holds the row's GTFS-Flex columns, or is nil when it sets none.
 	// Most feeds have no Flex rows, so keeping these fields out of line saves
 	// memory on every stop time.
@@ -2333,6 +2339,7 @@ func finishTripStopTimes(stopTimes []ScheduledStopTime, hasShapeDistances bool) 
 	})
 	result := interpolateTimedStopTimes(stopTimes, hasShapeDistances)
 	for i := range result {
+		result[i].TimesMissing = isUntimed(&result[i]) && !result[i].IsWindowed()
 		if result[i].ArrivalTime == missingTime {
 			result[i].ArrivalTime = 0
 		}
