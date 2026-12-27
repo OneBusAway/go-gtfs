@@ -82,18 +82,29 @@ func newApp() *cli.App {
 					if err != nil {
 						return fmt.Errorf("failed to parse message: %w", err)
 					}
-					fmt.Fprintf(ctx.App.Writer, "Created at %s\n", realtime.CreatedAt)
-					fmt.Fprintf(ctx.App.Writer, "%d trips:\n", len(realtime.Trips))
+					if _, err := fmt.Fprintf(ctx.App.Writer, "Created at %s\n%d trips:\n", realtime.CreatedAt, len(realtime.Trips)); err != nil {
+						return err
+					}
 					for _, trip := range realtime.Trips {
-						fmt.Fprintf(ctx.App.Writer, "- %s\n", formatTrip(trip, 2, ctx.Bool("verbose")))
+						if _, err := fmt.Fprintf(ctx.App.Writer, "- %s\n", formatTrip(trip, 2, ctx.Bool("verbose"))); err != nil {
+							return err
+						}
 					}
-					fmt.Fprintf(ctx.App.Writer, "%d alerts:\n", len(realtime.Alerts))
+					if _, err := fmt.Fprintf(ctx.App.Writer, "%d alerts:\n", len(realtime.Alerts)); err != nil {
+						return err
+					}
 					for _, alert := range realtime.Alerts {
-						fmt.Fprintf(ctx.App.Writer, "- %s\n", formatAlert(alert, 2, ctx.StringSlice("language")...))
+						if _, err := fmt.Fprintf(ctx.App.Writer, "- %s\n", formatAlert(alert, 2, ctx.StringSlice("language")...)); err != nil {
+							return err
+						}
 					}
-					fmt.Fprintf(ctx.App.Writer, "%d vehicles:\n", len(realtime.Vehicles))
+					if _, err := fmt.Fprintf(ctx.App.Writer, "%d vehicles:\n", len(realtime.Vehicles)); err != nil {
+						return err
+					}
 					for _, vehicle := range realtime.Vehicles {
-						fmt.Fprintf(ctx.App.Writer, "- %s\n", formatVehicle(vehicle, 2))
+						if _, err := fmt.Fprintf(ctx.App.Writer, "- %s\n", formatVehicle(vehicle, 2)); err != nil {
+							return err
+						}
 					}
 					return nil
 				},
