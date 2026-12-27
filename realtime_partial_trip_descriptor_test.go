@@ -1,6 +1,9 @@
 package gtfs_test
 
 import (
+	"fmt"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/OneBusAway/go-gtfs"
@@ -179,6 +182,62 @@ func TestPartialTripDescriptorInAlertLinks(t *testing.T) {
 	informed := feed.Alerts[0].InformedEntities[0].TripID
 	if informed == nil || *informed != feed.Trips[0].ID {
 		t.Errorf("alert's trip = %+v, want %+v", informed, feed.Trips[0].ID)
+	}
+}
+
+// TestNewestTripUpdateWinsWithPartialDescriptor covers two trip updates for one
+// run whose descriptors differ only in what they leave out.
+func TestNewestTripUpdateWinsWithPartialDescriptor(t *testing.T) {
+	const older, newer = 1766743200, 1766743260
+	full := gtfsrt.TripDescriptor{RouteId: proto.String("route"), DirectionId: proto.Uint32(1)}
+	noDirection := gtfsrt.TripDescriptor{RouteId: proto.String("route")}
+	noRoute := gtfsrt.TripDescriptor{DirectionId: proto.Uint32(1)}
+	update := func(partial *gtfsrt.TripDescriptor, timestamp uint64) *gtfsrt.FeedEntity {
+		return &gtfsrt.FeedEntity{Id: proto.String(strconv.FormatUint(timestamp, 10)), TripUpdate: &gtfsrt.TripUpdate{
+			Trip: &gtfsrt.TripDescriptor{
+				TripId: proto.String("trip"), StartDate: proto.String("20261226"), StartTime: proto.String("10:00:00"),
+				RouteId: partial.RouteId, DirectionId: partial.DirectionId,
+			},
+			Timestamp: proto.Uint64(timestamp),
+			StopTimeUpdate: []*gtfsrt.TripUpdate_StopTimeUpdate{{
+				StopId:  proto.String("stop"),
+				Arrival: &gtfsrt.TripUpdate_StopTimeEvent{Time: proto.Int64(int64(timestamp) + 600)},
+			}},
+		}}
+	}
+
+	for _, test := range []struct {
+		name         string
+		older, newer *gtfsrt.TripDescriptor
+	}{
+		{name: "newer omits direction", older: &full, newer: &noDirection},
+		{name: "newer omits route", older: &full, newer: &noRoute},
+		{name: "older omits direction", older: &noDirection, newer: &full},
+		{name: "each omits a different field", older: &noRoute, newer: &noDirection},
+	} {
+		for _, newerFirst := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, newer first=%v", test.name, newerFirst), func(t *testing.T) {
+				entities := []*gtfsrt.FeedEntity{update(test.older, older), update(test.newer, newer)}
+				if newerFirst {
+					slices.Reverse(entities)
+				}
+
+				feed := parsePartialTripFeed(t, entities)
+				if len(feed.Trips) != 1 {
+					t.Fatalf("got %d trips, want 1: %+v", len(feed.Trips), feed.Trips)
+				}
+				trip := feed.Trips[0]
+				if trip.ID.RouteID != "route" || trip.ID.DirectionID != gtfs.DirectionID_True {
+					t.Errorf("trip = %+v, want route %q, direction %s", trip.ID, "route", gtfs.DirectionID_True)
+				}
+				if trip.Timestamp == nil || trip.Timestamp.Unix() != newer {
+					t.Errorf("trip timestamp = %v, want the newer update's %d", trip.Timestamp, newer)
+				}
+				if len(trip.StopTimeUpdates) != 1 || trip.StopTimeUpdates[0].Arrival.Time.Unix() != newer+600 {
+					t.Errorf("stop time updates = %+v, want the newer update's", trip.StopTimeUpdates)
+				}
+			})
+		}
 	}
 }
 
