@@ -1,6 +1,7 @@
 package gtfs_test
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -13,7 +14,7 @@ func TestProjectStopUpdatesPropagatesUntilAnExplicitBoundary(t *testing.T) {
 	date := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
 	start := 8 * time.Hour
 	template := &gtfs.ScheduledTrip{ID: "loop"}
-	for i, id := range []string{"A", "B", "A", "C", "D", "E", "F", "G", "H", "I"} {
+	for i, id := range []string{"A", "B", "A", "C", "D", "E", "F", "G", "H", "I", "J"} {
 		offset := start + time.Duration(i*10)*time.Minute
 		template.StopTimes = append(template.StopTimes, gtfs.ScheduledStopTime{
 			Stop: &gtfs.Stop{Id: id}, StopSequence: (i + 1) * 10, ArrivalTime: offset, DepartureTime: offset,
@@ -28,6 +29,8 @@ func TestProjectStopUpdatesPropagatesUntilAnExplicitBoundary(t *testing.T) {
 			{StopSequence: ptr(uint32(50)), ScheduleRelationship: gtfsrt.TripUpdate_StopTimeUpdate_NO_DATA.Enum()},
 			{StopSequence: ptr(uint32(70)), Departure: &gtfsrt.TripUpdate_StopTimeEvent{Delay: ptr(int32(0))}},
 			{StopSequence: ptr(uint32(90)), ScheduleRelationship: gtfsrt.TripUpdate_StopTimeUpdate_SCHEDULED.Enum()},
+			// The vehicle catches up, leaving before its carried arrival estimate.
+			{StopSequence: ptr(uint32(100)), Departure: &gtfsrt.TripUpdate_StopTimeEvent{Delay: ptr(int32(-120))}},
 		},
 	}
 	feed := testutil.MustParse(t, nil, []*gtfsrt.FeedEntity{{Id: ptr("loop"), TripUpdate: raw}}, nil)
@@ -39,14 +42,15 @@ func TestProjectStopUpdatesPropagatesUntilAnExplicitBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const noPrediction = math.MinInt
 	minutes := func(prediction *time.Time) int {
 		if prediction == nil {
-			return -1
+			return noPrediction
 		}
 		return int(prediction.Sub(date.Add(start)) / time.Minute)
 	}
-	wantArrivals := []int{1, 12, -1, 32, -1, -1, -1, 70, 80, 90}
-	wantDepartures := []int{1, 12, -1, 33, -1, -1, 60, 70, 80, 90}
+	wantArrivals := []int{1, 12, noPrediction, 32, noPrediction, noPrediction, noPrediction, 70, 80, 88, 98}
+	wantDepartures := []int{1, 12, noPrediction, 33, noPrediction, noPrediction, 60, 70, 80, 88, 98}
 	if len(got) != len(wantArrivals) {
 		t.Fatalf("got %d visits, want %d", len(got), len(wantArrivals))
 	}

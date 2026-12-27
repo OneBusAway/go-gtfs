@@ -55,11 +55,14 @@ func (trip *ScheduledTrip) ProjectStopUpdates(date time.Time, updates []StopTime
 			if arrivalDelay != nil {
 				delay = arrivalDelay
 			}
+			departure, departureDelay := stopEventPrediction(update.Departure, scheduledDeparture)
 			if arrival == nil && delay != nil {
 				predicted := scheduledArrival.Add(*delay)
+				if departure != nil && departure.Before(predicted) {
+					predicted = *departure
+				}
 				arrival = &predicted
 			}
-			departure, departureDelay := stopEventPrediction(update.Departure, scheduledDeparture)
 			if departure == nil && delay != nil {
 				predicted := scheduledDeparture.Add(*delay)
 				if arrival != nil && predicted.Before(*arrival) {
