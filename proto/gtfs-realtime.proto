@@ -891,6 +891,12 @@ message TripDescriptor {
 
     // The trip_id from the GTFS feed that is modified by the modifications_id
     optional string affected_trip_id = 2;
+
+    // The initially scheduled start time of the modified run.
+    optional string start_time = 3;
+
+    // The service date of the modified run in YYYYMMDD format.
+    optional string start_date = 4;
   }
   optional ModifiedTripSelector modified_trip = 7;
 
