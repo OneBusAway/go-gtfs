@@ -286,6 +286,25 @@ type Vehicle struct {
 	IsEntityInMessage bool
 }
 
+// EffectiveWheelchairAccessibility applies the vehicle's realtime override
+// to the scheduled trip's accessibility. An absent vehicle, omitted override,
+// or explicit NO_VALUE keeps the scheduled value. UNKNOWN explicitly clears it.
+func (vehicle *Vehicle) EffectiveWheelchairAccessibility(scheduled WheelchairBoarding) WheelchairBoarding {
+	if vehicle == nil || vehicle.WheelchairAccessible == nil {
+		return scheduled
+	}
+	switch *vehicle.WheelchairAccessible {
+	case gtfsrt.VehicleDescriptor_NO_VALUE:
+		return scheduled
+	case gtfsrt.VehicleDescriptor_WHEELCHAIR_ACCESSIBLE:
+		return WheelchairBoarding_Possible
+	case gtfsrt.VehicleDescriptor_WHEELCHAIR_INACCESSIBLE:
+		return WheelchairBoarding_NotPossible
+	default:
+		return WheelchairBoarding_NotSpecified
+	}
+}
+
 func (vehicle *Vehicle) GetID() VehicleID {
 	if vehicle != nil && vehicle.ID != nil {
 		return *vehicle.ID
