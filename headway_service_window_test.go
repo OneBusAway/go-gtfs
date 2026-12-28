@@ -38,3 +38,27 @@ func TestHeadwayWindowsAtDownstreamStop(t *testing.T) {
 		t.Errorf("terminal windows = %+v, want none", terminal)
 	}
 }
+
+func TestHeadwayWindowsAtSkipsUnresolvedTimes(t *testing.T) {
+	data := newZipBuilderWithDefaults().
+		add("stops.txt", "stop_id,stop_name,stop_lat,stop_lon", "A,Start,40,-70", "B,Boarding,40.1,-70.1", "C,End,40.2,-70.2").
+		add("calendar_dates.txt", "service_id,date,exception_type", "serv,20261227,1").
+		add("trips.txt", "route_id,service_id,trip_id", "route_id,serv,untimed-first", "route_id,serv,untimed-visit", "route_id,serv,midnight").
+		add("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence",
+			"untimed-first,,,A,1", "untimed-first,06:10:00,06:10:00,B,2", "untimed-first,06:30:00,06:30:00,C,3",
+			"untimed-visit,00:00:00,00:00:00,A,1", "untimed-visit,,,B,2", "untimed-visit,,,C,3",
+			"midnight,00:00:00,00:00:00,A,1", "midnight,00:01:00,00:01:00,B,2", "midnight,00:30:00,00:30:00,C,3").
+		add("frequencies.txt", "trip_id,start_time,end_time,headway_secs,exact_times",
+			"untimed-first,08:00:00,09:00:00,600,0", "untimed-visit,08:00:00,09:00:00,600,0", "midnight,08:00:00,09:00:00,600,0").
+		build()
+	feed, err := ParseStatic(data, ParseStaticOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	date := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	windows := feed.HeadwayWindowsAt(&feed.Stops[1], date)
+	wantStart := time.Date(2026, 12, 27, 8, 1, 0, 0, time.UTC)
+	if len(windows) != 1 || windows[0].Trip.ID != "midnight" || !windows[0].Start.Equal(wantStart) {
+		t.Fatalf("boarding windows = %+v, want only the window from the published midnight template at %v", windows, wantStart)
+	}
+}

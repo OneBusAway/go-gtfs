@@ -34,12 +34,12 @@ func (feed *Static) HeadwayWindowsAt(stop *Stop, date time.Time) []HeadwayWindow
 			continue
 		}
 		first := trip.StopTimes[0]
-		if first.DepartureTime < 0 || first.IsWindowed() {
+		if first.TimesMissing || first.DepartureTime < 0 || first.IsWindowed() {
 			continue
 		}
 		for j := range trip.StopTimes[:len(trip.StopTimes)-1] {
 			visit := &trip.StopTimes[j]
-			if visit.Stop != stop || visit.PickupType == PickupDropOffPolicy_No || visit.IsWindowed() ||
+			if visit.Stop != stop || visit.PickupType == PickupDropOffPolicy_No || visit.IsWindowed() || visit.TimesMissing ||
 				visit.DepartureTime < first.DepartureTime {
 				continue
 			}
