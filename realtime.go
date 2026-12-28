@@ -96,6 +96,10 @@ type Trip struct {
 	// trips not parsed from a trip update (see IsEntityInMessage).
 	EntityIndex int
 
+	// EntityID and IsDeleted describe the trip update's feed entity when
+	// PreserveSourceEntityMetadata is enabled. Inferred trips leave both unset.
+	EntityID          string
+	IsDeleted         bool
 	IsEntityInMessage bool
 }
 
@@ -283,7 +287,30 @@ type Vehicle struct {
 	// MultiCarriageDetails lists carriages in the order reported by the feed.
 	MultiCarriageDetails []*gtfsrt.VehiclePosition_CarriageDetails
 
+	// EntityID and IsDeleted describe the vehicle position's feed entity when
+	// PreserveSourceEntityMetadata is enabled. Inferred vehicles leave both unset.
+	EntityID          string
+	IsDeleted         bool
 	IsEntityInMessage bool
+}
+
+// EffectiveWheelchairAccessibility applies the vehicle's realtime override
+// to the scheduled trip's accessibility. An absent vehicle, omitted override,
+// or explicit NO_VALUE keeps the scheduled value. UNKNOWN explicitly clears it.
+func (vehicle *Vehicle) EffectiveWheelchairAccessibility(scheduled WheelchairBoarding) WheelchairBoarding {
+	if vehicle == nil || vehicle.WheelchairAccessible == nil {
+		return scheduled
+	}
+	switch *vehicle.WheelchairAccessible {
+	case gtfsrt.VehicleDescriptor_NO_VALUE:
+		return scheduled
+	case gtfsrt.VehicleDescriptor_WHEELCHAIR_ACCESSIBLE:
+		return WheelchairBoarding_Possible
+	case gtfsrt.VehicleDescriptor_WHEELCHAIR_INACCESSIBLE:
+		return WheelchairBoarding_NotPossible
+	default:
+		return WheelchairBoarding_NotSpecified
+	}
 }
 
 func (vehicle *Vehicle) GetID() VehicleID {
@@ -341,22 +368,23 @@ type Alert struct {
 }
 
 // ActiveAt reports whether the alert should be displayed at the given time.
-// It uses communication periods when present and falls back to legacy active
-// periods. Without either kind of window, the alert may be displayed at any
-// time. Starts are inclusive, ends are exclusive, and deleted alerts are inactive.
+// It uses valid communication periods and falls back to legacy active
+// periods. An alert with no supplied display windows may be displayed at any
+// time. Invalid windows do not match. Starts are inclusive and ends exclusive.
 func (alert Alert) ActiveAt(at time.Time) bool {
 	if alert.IsDeleted {
 		return false
 	}
 	periods := alert.CommunicationPeriods
-	if len(periods) == 0 {
+	hasValidPeriod := slices.ContainsFunc(periods, func(period AlertActivePeriod) bool { return !period.Invalid })
+	if !hasValidPeriod && len(alert.ActivePeriods) > 0 {
 		periods = alert.ActivePeriods
 	}
 	if len(periods) == 0 {
 		return true
 	}
 	for _, period := range periods {
-		if (period.StartsAt == nil || !at.Before(*period.StartsAt)) &&
+		if !period.Invalid && (period.StartsAt == nil || !at.Before(*period.StartsAt)) &&
 			(period.EndsAt == nil || at.Before(*period.EndsAt)) {
 			return true
 		}
@@ -400,6 +428,9 @@ const (
 type AlertActivePeriod struct {
 	StartsAt *time.Time
 	EndsAt   *time.Time
+	// Invalid marks a malformed wire interval. Any usable boundary is
+	// retained for inspection, but the period cannot match a display time.
+	Invalid bool
 }
 
 type AlertInformedEntity struct {
@@ -430,24 +461,39 @@ type AlertText struct {
 // If none match, an untagged translation takes priority over the first
 // available translation. An empty list has no result.
 func SelectAlertText(texts []AlertText, preferences ...string) (AlertText, bool) {
+	return selectAlertTranslation(texts, preferences, func(text AlertText) string {
+		return text.Language
+	})
+}
+
+// SelectAlertImage applies the same language preferences and fallbacks as
+// SelectAlertText to an alert's localized images. An empty list has no result.
+func SelectAlertImage(images []AlertImage, preferences ...string) (AlertImage, bool) {
+	return selectAlertTranslation(images, preferences, func(image AlertImage) string {
+		return image.Language
+	})
+}
+
+func selectAlertTranslation[T any](choices []T, preferences []string, language func(T) string) (T, bool) {
 	for _, preference := range preferences {
 		for tag := range languageTagFallbacks(preference) {
-			for _, text := range texts {
-				if strings.EqualFold(tag, text.Language) {
-					return text, true
+			for _, choice := range choices {
+				if strings.EqualFold(tag, language(choice)) {
+					return choice, true
 				}
 			}
 		}
 	}
-	for _, text := range texts {
-		if text.Language == "" {
-			return text, true
+	for _, choice := range choices {
+		if language(choice) == "" {
+			return choice, true
 		}
 	}
-	if len(texts) == 0 {
-		return AlertText{}, false
+	if len(choices) == 0 {
+		var zero T
+		return zero, false
 	}
-	return texts[0], true
+	return choices[0], true
 }
 
 type ParseRealtimeOptions struct {
@@ -455,6 +501,10 @@ type ParseRealtimeOptions struct {
 	//
 	// It can be nil, in which case UTC will used.
 	Timezone *time.Location
+
+	// PreserveSourceEntityMetadata populates EntityID and IsDeleted on
+	// accepted trip updates and vehicle positions. It does not apply patches.
+	PreserveSourceEntityMetadata bool
 
 	// The GTFS Realtime extension to use when parsing.
 	//
@@ -936,9 +986,17 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 			trip, vehicle, ok = parseTripUpdate(tripUpdate, opts)
 			if trip != nil {
 				trip.EntityIndex = entityIndexes[i]
+				if opts.PreserveSourceEntityMetadata {
+					trip.EntityID = entity.GetId()
+					trip.IsDeleted = entity.GetIsDeleted()
+				}
 			}
 		} else if vehiclePosition := entity.Vehicle; vehiclePosition != nil {
 			trip, vehicle = parseVehicle(vehiclePosition, opts)
+			if opts.PreserveSourceEntityMetadata {
+				vehicle.EntityID = entity.GetId()
+				vehicle.IsDeleted = entity.GetIsDeleted()
+			}
 			ok = true
 		} else if entityAlert := entity.Alert; entityAlert != nil {
 			alert, alertTrips = parseAlert(entity.GetId(), entityAlert, opts)
@@ -1215,7 +1273,7 @@ func convertVehiclePosition(vehiclePosition *gtfsrt.VehiclePosition) *Position {
 		return nil
 	}
 	p := vehiclePosition.Position
-	if p == nil {
+	if p == nil || !validStopCoordinates(float64(p.GetLatitude()), float64(p.GetLongitude())) {
 		return nil
 	}
 	return &Position{
@@ -1286,14 +1344,21 @@ func parseTripDescriptor(tripDesc *gtfsrt.TripDescriptor, opts *ParseRealtimeOpt
 		DirectionID:          parseDirectionID_GTFSRealtime(tripDesc.DirectionId),
 		ScheduleRelationship: tripDesc.GetScheduleRelationship(),
 	}
+	startTime, startDate := tripDesc.StartTime, tripDesc.StartDate
 	if modified := tripDesc.GetModifiedTrip(); modified != nil {
 		id.ModifiedTrip = ModifiedTripSelector{
 			ModificationsID: modified.GetModificationsId(),
 			AffectedTripID:  modified.GetAffectedTripId(),
 		}
+		if modified.StartTime != nil {
+			startTime = modified.StartTime
+		}
+		if modified.StartDate != nil {
+			startDate = modified.StartDate
+		}
 	}
-	id.HasStartTime, id.StartTime = parseStartTime(tripDesc.StartTime)
-	id.HasStartDate, id.StartDate = parseStartDate(tripDesc.StartDate, opts.timezoneOrUTC())
+	id.HasStartTime, id.StartTime = parseStartTime(startTime)
+	id.HasStartDate, id.StartDate = parseStartDate(startDate, opts.timezoneOrUTC())
 	return id
 }
 
@@ -1350,10 +1415,15 @@ func parseVehicleDescriptor(vehicleDesc *gtfsrt.VehicleDescriptor) *VehicleID {
 func parseAlertPeriods(ranges []*gtfsrt.TimeRange, timezone *time.Location) []AlertActivePeriod {
 	var periods []AlertActivePeriod
 	for _, window := range ranges {
-		periods = append(periods, AlertActivePeriod{
-			StartsAt: convertOptionalTimestamp(window.Start, timezone),
-			EndsAt:   convertOptionalTimestamp(window.End, timezone),
-		})
+		if window == nil {
+			periods = append(periods, AlertActivePeriod{Invalid: true})
+			continue
+		}
+		start := convertOptionalTimestamp(window.Start, timezone)
+		end := convertOptionalTimestamp(window.End, timezone)
+		invalid := (window.Start != nil && start == nil) || (window.End != nil && end == nil) ||
+			(start == nil && end == nil) || (start != nil && end != nil && !start.Before(*end))
+		periods = append(periods, AlertActivePeriod{StartsAt: start, EndsAt: end, Invalid: invalid})
 	}
 	return periods
 }
@@ -1467,7 +1537,7 @@ func parseAlert(ID string, alert *gtfsrt.Alert, opts *ParseRealtimeOptions) (*Al
 		ID:                   ID,
 		ActivePeriods:        parseAlertPeriods(alert.GetActivePeriod(), opts.timezoneOrUTC()),
 		CommunicationPeriods: parseAlertPeriods(alert.GetCommunicationPeriod(), opts.timezoneOrUTC()),
-		ImpactPeriods:        parseAlertPeriods(alert.GetImpactPeriod(), opts.timezoneOrUTC()),
+		ImpactPeriods:        slices.DeleteFunc(parseAlertPeriods(alert.GetImpactPeriod(), opts.timezoneOrUTC()), func(period AlertActivePeriod) bool { return period.Invalid }),
 		Cause:                alert.GetCause(),
 		Effect:               alert.GetEffect(),
 		SeverityLevel:        alert.SeverityLevel,

@@ -49,6 +49,13 @@ func NewStopIndex(feed *Static) *StopIndex {
 // Coordinates are latitude and longitude in degrees. Equal distances sort
 // by stop ID. Invalid coordinates, radii or limits return no results.
 func (index *StopIndex) Nearby(latitude, longitude, radiusMeters float64, limit int) []NearbyStop {
+	return index.NearbyWhere(latitude, longitude, radiusMeters, limit, nil)
+}
+
+// NearbyWhere returns the nearest boarding stops accepted by allow, using
+// the same distance ordering and query bounds as Nearby. The result limit
+// applies after filtering. A nil filter accepts every stop in range.
+func (index *StopIndex) NearbyWhere(latitude, longitude, radiusMeters float64, limit int, allow func(*Stop) bool) []NearbyStop {
 	if !validStopCoordinates(latitude, longitude) || !(radiusMeters >= 0 && radiusMeters <= math.MaxFloat64) || limit <= 0 {
 		return nil
 	}
@@ -60,7 +67,7 @@ func (index *StopIndex) Nearby(latitude, longitude, radiusMeters float64, limit 
 		if candidate.latitude > upper {
 			break
 		}
-		if distance := stopDistanceMeters(latitude, longitude, candidate); distance <= radiusMeters {
+		if distance := stopDistanceMeters(latitude, longitude, candidate); distance <= radiusMeters && (allow == nil || allow(candidate.stop)) {
 			nearby = append(nearby, NearbyStop{Stop: candidate.stop, DistanceMeters: distance})
 		}
 	}
@@ -78,12 +85,5 @@ func validStopCoordinates(latitude, longitude float64) bool {
 }
 
 func stopDistanceMeters(latitude, longitude float64, candidate indexedStopPosition) float64 {
-	if latitude == candidate.latitude && math.Abs(latitude) == 90 {
-		return 0
-	}
-	halfLat := math.Sin(degreesToRadians * (candidate.latitude - latitude) / 2)
-	deltaLon := math.Remainder(candidate.longitude-longitude, 360)
-	halfLon := math.Sin(degreesToRadians * deltaLon / 2)
-	h := halfLat*halfLat + halfLon*halfLon*math.Cos(latitude*degreesToRadians)*math.Cos(candidate.latitude*degreesToRadians)
-	return 2 * sphericalEarthRadiusMeters * math.Asin(math.Sqrt(min(1, h)))
+	return greatCircleDistanceMeters(latitude, longitude, candidate.latitude, candidate.longitude)
 }

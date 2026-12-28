@@ -116,6 +116,7 @@ func TestParsePathways(t *testing.T) {
 				`S N->B STAIRS bidirectional stairs=12`,
 				`S2 B->P WALKWAY bidirectional`,
 			},
+			wantWarnings: []warnings.StaticWarningKind{warnings.PathwayPlatformWithBoardingAreas{PathwayID: "S2", StopID: "P"}},
 		},
 		{
 			desc:         "unknown to_stop_id",

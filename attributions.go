@@ -124,3 +124,26 @@ rows:
 	}
 	return attributions, w
 }
+
+// AttributionsForTrip returns the dataset-wide and scoped credits that apply
+// to trip, in feed order. Supply a trip from this feed. A nil trip has no
+// credits. Agency credits follow the trip's route.
+func (feed *Static) AttributionsForTrip(trip *ScheduledTrip) []*Attribution {
+	if trip == nil {
+		return nil
+	}
+	var agency *Agency
+	if trip.Route != nil {
+		agency = trip.Route.Agency
+	}
+	var attributions []*Attribution
+	for i := range feed.Attributions {
+		attribution := &feed.Attributions[i]
+		if (attribution.Trip == nil || attribution.Trip == trip) &&
+			(attribution.Route == nil || attribution.Route == trip.Route) &&
+			(attribution.Agency == nil || attribution.Agency == agency) {
+			attributions = append(attributions, attribution)
+		}
+	}
+	return attributions
+}
