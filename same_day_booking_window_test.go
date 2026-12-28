@@ -52,3 +52,32 @@ func TestSameDayBookingWindowUsesElapsedNoticeAndServiceDate(t *testing.T) {
 		})
 	}
 }
+
+func TestSameDayBookingWindowKeepsOpeningDateWhenMidnightIsSkipped(t *testing.T) {
+	data := newZipBuilderWithDefaults().add("booking_rules.txt",
+		"booking_rule_id,booking_type,prior_notice_duration_min,prior_notice_start_day,prior_notice_start_time",
+		"prior-evening,1,60,1,17:00:00",
+		"same-date,1,60,0,17:00:00",
+	).build()
+	feed, err := ParseStatic(data, ParseStaticOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zone, err := time.LoadLocation("America/Sao_Paulo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	serviceDate := time.Date(2018, 11, 5, 0, 0, 0, 0, zone)
+	pickup := time.Date(2018, 11, 5, 19, 0, 0, 0, zone)
+	wantOpeningDay := map[string]int{"prior-evening": 4, "same-date": 5}
+	for _, rule := range feed.BookingRules {
+		want := time.Date(2018, 11, wantOpeningDay[rule.Id], 17, 0, 0, 0, zone)
+		got, ok := rule.SameDayBookingWindow(serviceDate, pickup)
+		if !ok || !got.OpensAt.Equal(want) {
+			t.Errorf("%s opens at %v, %t; want %v", rule.Id, got.OpensAt, ok, want)
+		}
+	}
+	if len(feed.BookingRules) != len(wantOpeningDay) {
+		t.Fatalf("parsed %d booking rules, want %d", len(feed.BookingRules), len(wantOpeningDay))
+	}
+}

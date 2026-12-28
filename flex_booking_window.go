@@ -70,14 +70,11 @@ func (rule BookingRule) SameDayBookingWindow(serviceDate, pickup time.Time) (Boo
 		if startDay == nil || *startDay < 0 || startTime == nil || *startTime < 0 {
 			return BookingWindow{}, false
 		}
-		day := serviceDate.AddDate(0, 0, -int(*startDay))
-		if day.Year() < 1 {
+		opens, ok := bookingTimeOnCalendarDay(serviceDate, *startDay, *startTime)
+		if !ok || opens.After(window.ClosesAt) {
 			return BookingWindow{}, false
 		}
-		window.OpensAt = ServiceTime(day, *startTime)
-		if window.OpensAt.After(window.ClosesAt) {
-			return BookingWindow{}, false
-		}
+		window.OpensAt = opens
 	}
 	return window, true
 }
@@ -87,18 +84,7 @@ func priorBookingTime(travelDate time.Time, days *int32, offset *time.Duration, 
 		return time.Time{}, false
 	}
 	if service == nil {
-		// Move the calendar label before resolving it in the agency timezone.
-		// Adding directly to local midnight can select the previous civil day.
-		year, month, day := travelDate.Date()
-		label := time.Date(year, month, day, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -int(*days))
-		if label.Year() < 1 {
-			return time.Time{}, false
-		}
-		date, err := parseServiceDate(label.Format("20060102"), travelDate.Location())
-		if err != nil {
-			return time.Time{}, false
-		}
-		return ServiceTime(date, *offset), true
+		return bookingTimeOnCalendarDay(travelDate, *days, *offset)
 	}
 
 	// Compare dates as civil days in the travel location. GTFS calendar
@@ -135,4 +121,19 @@ func priorBookingTime(travelDate time.Time, days *int32, offset *time.Duration, 
 		}
 	}
 	return time.Time{}, false
+}
+
+func bookingTimeOnCalendarDay(travelDate time.Time, days int32, offset time.Duration) (time.Time, bool) {
+	// Move the calendar label before resolving it in the agency timezone.
+	// Adding directly to local midnight can select the previous civil day.
+	year, month, day := travelDate.Date()
+	label := time.Date(year, month, day, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -int(days))
+	if label.Year() < 1 {
+		return time.Time{}, false
+	}
+	date, err := parseServiceDate(label.Format("20060102"), travelDate.Location())
+	if err != nil {
+		return time.Time{}, false
+	}
+	return ServiceTime(date, offset), true
 }
