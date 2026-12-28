@@ -1749,11 +1749,17 @@ rows:
 		startDate, err := parseTime(startDateColumn.Read(), timezone)
 		if err != nil {
 			log.Printf("Skipping calendar.txt row because of invalid start_date: %v (service_id %q)", err, serviceId)
+			w = append(w, warnings.NewStaticWarning(f, warnings.CalendarInvalidDate{
+				ServiceID: serviceId, Column: "start_date", Value: startDateColumn.Read(),
+			}))
 			continue
 		}
 		endDate, err := parseTime(endDateColumn.Read(), timezone)
 		if err != nil {
 			log.Printf("Skipping calendar.txt row because of invalid end_date: %v (service_id %q)", err, serviceId)
+			w = append(w, warnings.NewStaticWarning(f, warnings.CalendarInvalidDate{
+				ServiceID: serviceId, Column: "end_date", Value: endDateColumn.Read(),
+			}))
 			continue
 		}
 		if endDate.Before(startDate) {
@@ -1830,6 +1836,9 @@ func parseCalendarDates(
 				err,
 				serviceId,
 			)
+			w = append(w, warnings.NewStaticWarning(csv, warnings.CalendarInvalidDate{
+				ServiceID: serviceId, Column: "date", Value: dateColumn.Read(),
+			}))
 			continue
 		}
 
