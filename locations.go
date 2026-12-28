@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/OneBusAway/go-gtfs/constants"
@@ -222,7 +223,7 @@ func normalisePolygons(polygons [][][][]float64) ([][][][2]float64, []string, er
 
 			// Validate closure for every retained ring. ringIndex 0 is the
 			// exterior ring; subsequent rings represent interior holes.
-			// Degenerate holes are dropped above.
+			// Holes with too few positions are dropped above.
 			if !samePosition(ring[0], ring[len(ring)-1]) {
 				return nil, nil, fmt.Errorf(
 					"ring %d is not closed: first and last positions differ",
@@ -230,7 +231,11 @@ func normalisePolygons(polygons [][][][]float64) ([][][][2]float64, []string, er
 				)
 			}
 			if !ringEnclosesArea(points) {
-				return nil, nil, fmt.Errorf("ring %d does not enclose an area", ringIndex)
+				if ringIndex == 0 {
+					return nil, nil, fmt.Errorf("ring %d does not enclose an area", ringIndex)
+				}
+				droppedHoles = append(droppedHoles, fmt.Sprintf("dropped hole %d because it does not enclose an area", ringIndex))
+				continue
 			}
 			polygon = append(polygon, points)
 		}
@@ -239,17 +244,23 @@ func normalisePolygons(polygons [][][][]float64) ([][][][2]float64, []string, er
 	return result, droppedHoles, nil
 }
 
-// ringEnclosesArea checks the signed area of a closed ring. Translating the
-// coordinates to the first vertex avoids subtracting products of large
-// absolute coordinates for small service zones. Either winding is accepted.
+// ringEnclosesArea accepts either winding. Translating to the first vertex
+// avoids subtracting large absolute coordinate products for small zones.
 func ringEnclosesArea(ring [][2]float64) bool {
 	origin := ring[0]
-	var area float64
-	for i := 2; i < len(ring)-1; i++ {
-		a, b := ring[i-1], ring[i]
-		area += (a[0]-origin[0])*(b[1]-origin[1]) - (a[1]-origin[1])*(b[0]-origin[0])
+	var prevX, prevY, minX, minY, maxX, maxY, area float64
+	for _, point := range ring[1:] {
+		x, y := point[0]-origin[0], point[1]-origin[1]
+		area += prevX*y - prevY*x
+		prevX, prevY = x, y
+		minX, minY = min(minX, x), min(minY, y)
+		maxX, maxY = max(maxX, x), max(maxY, y)
 	}
-	return area != 0
+	// Floating-point subtraction can leave collinear coordinates with a
+	// small residual. Scale the tolerance to the bounding box so genuinely
+	// small polygons still pass.
+	const areaTolerance = 1e-9
+	return math.Abs(area) > areaTolerance*(maxX-minX)*(maxY-minY)
 }
 
 // samePosition reports whether two GeoJSON positions contain identical
