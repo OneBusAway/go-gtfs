@@ -91,6 +91,12 @@ func changedStopFields(a, b *gtfs.Stop) []string {
 		{"stop_access", a.Access != b.Access},
 		{"stop_timezone", a.Timezone != b.Timezone},
 		{"zone_id", a.ZoneId != b.ZoneId},
+		{"stop_code", a.Code != b.Code},
+		{"stop_desc", a.Description != b.Description},
+		{"tts_stop_name", a.TtsName != b.TtsName},
+		{"stop_url", a.Url != b.Url},
+		{"level_id", stopLevelID(a) != stopLevelID(b)},
+		{"direction", a.Direction != b.Direction},
 	} {
 		if attribute.changed {
 			fields = append(fields, attribute.name)
@@ -109,6 +115,13 @@ func sameOptionalCoordinate(a, b *float64) bool {
 func parentStationID(stop *gtfs.Stop) string {
 	if stop.Parent != nil {
 		return stop.Parent.Id
+	}
+	return ""
+}
+
+func stopLevelID(stop *gtfs.Stop) string {
+	if stop.Level != nil {
+		return stop.Level.Id
 	}
 	return ""
 }
