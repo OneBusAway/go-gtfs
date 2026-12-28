@@ -1,6 +1,9 @@
 package gtfs
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"time"
+)
 
 // RouteTripPattern groups trips with the same direction and ordered visits.
 // The first trip can be used to display the representative stop pattern.
@@ -14,6 +17,20 @@ type RouteTripPattern struct {
 // them follow their first appearance in the parsed feed. In stops-only mode
 // the patterns use the fixed stops retained by that mode.
 func (feed *Static) RouteTripPatterns(route *Route) []RouteTripPattern {
+	return feed.routeTripPatterns(route, time.Time{})
+}
+
+// RouteTripPatternsOn groups the route's trips operating on the supplied
+// service date, applying any calendar exceptions. It uses the same direction,
+// visit ordering and stop-time parsing modes as RouteTripPatterns.
+func (feed *Static) RouteTripPatternsOn(route *Route, date time.Time) []RouteTripPattern {
+	if date.IsZero() {
+		return nil
+	}
+	return feed.routeTripPatterns(route, date)
+}
+
+func (feed *Static) routeTripPatterns(route *Route, date time.Time) []RouteTripPattern {
 	if route == nil {
 		return nil
 	}
@@ -25,7 +42,7 @@ func (feed *Static) RouteTripPatterns(route *Route) []RouteTripPattern {
 	var patterns []RouteTripPattern
 	for i := range feed.Trips {
 		trip := &feed.Trips[i]
-		if trip.Route != route {
+		if trip.Route != route || (!date.IsZero() && (trip.Service == nil || !trip.Service.ActiveOn(date))) {
 			continue
 		}
 		visits := tripPatternVisits(trip)

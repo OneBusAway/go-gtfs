@@ -76,6 +76,15 @@ type StaticWarningKind interface {
 	// TODO: Fatal() ? And convert all parsing errors into warnings
 }
 
+// DuplicateRouteID reports a route ignored because a previous valid row has its ID.
+type DuplicateRouteID struct {
+	RouteID string
+}
+
+func (w DuplicateRouteID) Error() string {
+	return fmt.Sprintf("duplicate route_id %q; keeping first route", w.RouteID)
+}
+
 // StopParentCycle reports a parent station link removed because it forms a cycle.
 type StopParentCycle struct {
 	StopID   string
@@ -84,6 +93,17 @@ type StopParentCycle struct {
 
 func (w StopParentCycle) Error() string {
 	return fmt.Sprintf("stop %q has a cyclic parent_station link to %q; link ignored", w.StopID, w.ParentID)
+}
+
+// StopParentInvalid reports a parent_station link removed because the
+// stop and parent location types cannot form that relationship.
+type StopParentInvalid struct {
+	StopID   string
+	ParentID string
+}
+
+func (w StopParentInvalid) Error() string {
+	return fmt.Sprintf("stop %q cannot use %q as its parent_station because of their location types; link ignored", w.StopID, w.ParentID)
 }
 
 type MissingColumns struct {
@@ -112,6 +132,16 @@ func (w AgencyMissingValues) Error() string {
 	return fmt.Sprintf("agency %q is missing values %s", w.AgencyID, w.Columns)
 }
 
+// CalendarDuplicateServiceID reports an ignored calendar.txt row that
+// repeats the service_id of an earlier valid row.
+type CalendarDuplicateServiceID struct {
+	ServiceID string
+}
+
+func (w CalendarDuplicateServiceID) Error() string {
+	return fmt.Sprintf("duplicate service_id %q in calendar.txt; keeping first service", w.ServiceID)
+}
+
 // CalendarInvalidRange reports a weekly service row ending before it starts.
 type CalendarInvalidRange struct{ ServiceID, StartDate, EndDate string }
 
@@ -128,6 +158,26 @@ type CalendarInvalidWeekday struct {
 
 func (w CalendarInvalidWeekday) Error() string {
 	return fmt.Sprintf("calendar service %q has invalid %s flag %q; row ignored", w.ServiceID, w.Column, w.Value)
+}
+
+// CalendarInvalidDate reports a row ignored because one of its service
+// dates is not a valid YYYYMMDD date in the feed timezone.
+type CalendarInvalidDate struct {
+	ServiceID string
+	Column    string
+	Value     string
+}
+
+func (w CalendarInvalidDate) Error() string {
+	return fmt.Sprintf("calendar service %q has invalid %s %q; row ignored", w.ServiceID, w.Column, w.Value)
+}
+
+// CalendarDateInvalidExceptionType reports a row ignored because its
+// exception_type is neither 1 (add service) nor 2 (remove service).
+type CalendarDateInvalidExceptionType struct{ ServiceID, Date, Value string }
+
+func (w CalendarDateInvalidExceptionType) Error() string {
+	return fmt.Sprintf("calendar service %q on %s has invalid exception_type %q; row ignored", w.ServiceID, w.Date, w.Value)
 }
 
 // CalendarDateDuplicate is raised when a calendar_dates.txt row has the
@@ -152,6 +202,17 @@ func (w CalendarDateDuplicate) Error() string {
 		w.FirstExceptionType,
 		w.DuplicateExceptionType,
 	)
+}
+
+// ShortRows is raised once for a file with rows that have fewer fields than the
+// header. Their missing last fields are read as empty.
+type ShortRows struct {
+	Count          int
+	FirstRowNumber int
+}
+
+func (w ShortRows) Error() string {
+	return fmt.Sprintf("%d row(s) have fewer fields than the header, first at row %d; the missing fields are read as empty", w.Count, w.FirstRowNumber)
 }
 
 // FileUnreadable is raised when an optional file that only adds to the feed,
@@ -254,6 +315,13 @@ type LocationGroupDuplicateStop struct {
 
 func (w LocationGroupDuplicateStop) Error() string {
 	return fmt.Sprintf("location group %q already includes stop %q; duplicate row ignored", w.GroupID, w.StopID)
+}
+
+// LocationGroupUnknownGroup reports a membership row naming an unknown group.
+type LocationGroupUnknownGroup struct{ GroupID, StopID string }
+
+func (w LocationGroupUnknownGroup) Error() string {
+	return fmt.Sprintf("stop %q references unknown location group %q", w.StopID, w.GroupID)
 }
 
 // LocationGroupUnknownStop is raised when location_group_stops.txt names a
@@ -392,6 +460,18 @@ type PathwayInvalid struct {
 
 func (w PathwayInvalid) Error() string {
 	return fmt.Sprintf("pathway %q is invalid: %s", w.PathwayID, w.Reason)
+}
+
+// PathwayPlatformWithBoardingAreas reports a graph edge that touches a
+// platform with boarding areas instead of one of the boarding areas.
+// The edge stays available for consumers of existing station graphs.
+type PathwayPlatformWithBoardingAreas struct {
+	PathwayID string
+	StopID    string
+}
+
+func (w PathwayPlatformWithBoardingAreas) Error() string {
+	return fmt.Sprintf("pathway %q connects to platform %q with boarding areas; link to a boarding area instead", w.PathwayID, w.StopID)
 }
 
 // PathwayInvalidValue is raised when an optional pathways.txt value does not

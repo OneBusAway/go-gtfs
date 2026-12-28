@@ -60,6 +60,9 @@ func newApp() *cli.App {
 				Name:      "realtime",
 				Usage:     "parse a GTFS realtime message",
 				ArgsUsage: "path",
+				Flags: []cli.Flag{
+					&cli.StringSliceFlag{Name: "language", Usage: "preferred alert language tag, in order (may be repeated)"},
+				},
 				Action: func(ctx *cli.Context) error {
 					args := ctx.Args()
 					if args.Len() == 0 {
@@ -79,18 +82,29 @@ func newApp() *cli.App {
 					if err != nil {
 						return fmt.Errorf("failed to parse message: %w", err)
 					}
-					fmt.Printf("Created at %s\n", realtime.CreatedAt)
-					fmt.Printf("%d trips:\n", len(realtime.Trips))
+					if _, err := fmt.Fprintf(ctx.App.Writer, "Created at %s\n%d trips:\n", realtime.CreatedAt, len(realtime.Trips)); err != nil {
+						return err
+					}
 					for _, trip := range realtime.Trips {
-						fmt.Printf("- %s\n", formatTrip(trip, 2, ctx.Bool("verbose")))
+						if _, err := fmt.Fprintf(ctx.App.Writer, "- %s\n", formatTrip(trip, 2, ctx.Bool("verbose"))); err != nil {
+							return err
+						}
 					}
-					fmt.Printf("%d alerts:\n", len(realtime.Alerts))
+					if _, err := fmt.Fprintf(ctx.App.Writer, "%d alerts:\n", len(realtime.Alerts)); err != nil {
+						return err
+					}
 					for _, alert := range realtime.Alerts {
-						fmt.Printf("- %s\n", formatAlert(alert, 2))
+						if _, err := fmt.Fprintf(ctx.App.Writer, "- %s\n", formatAlert(alert, 2, ctx.StringSlice("language")...)); err != nil {
+							return err
+						}
 					}
-					fmt.Printf("%d vehicles:\n", len(realtime.Vehicles))
+					if _, err := fmt.Fprintf(ctx.App.Writer, "%d vehicles:\n", len(realtime.Vehicles)); err != nil {
+						return err
+					}
 					for _, vehicle := range realtime.Vehicles {
-						fmt.Printf("- %s\n", formatVehicle(vehicle, 2))
+						if _, err := fmt.Fprintf(ctx.App.Writer, "- %s\n", formatVehicle(vehicle, 2)); err != nil {
+							return err
+						}
 					}
 					return nil
 				},
@@ -124,6 +138,10 @@ func newApp() *cli.App {
 					}
 					fmt.Println("Building journal...")
 					j := journal.BuildJournal(source, time.Unix(0, 0), time.Now())
+					if stats := source.ReadStats(); stats.Unreadable+stats.Invalid > 0 {
+						_, _ = fmt.Fprintf(ctx.App.ErrWriter, "Skipped %d unreadable and %d invalid realtime snapshots.\n",
+							stats.Unreadable, stats.Invalid)
+					}
 					fmt.Println("Exporting journal to CSV format...")
 					export, err := j.ExportToCsv()
 					if err != nil {
@@ -227,15 +245,22 @@ func formatTrip(trip gtfs.Trip, indent int, printStopTimes bool) string {
 	return b.String()
 }
 
-func formatAlert(alert gtfs.Alert, indent int) string {
+func formatAlert(alert gtfs.Alert, indent int, languages ...string) string {
 	var header string
-	for _, message := range alert.Header {
-		if header == "" || len(message.Text) < len(header) {
-			header = message.Text
+	if len(languages) > 0 {
+		message, _ := gtfs.SelectAlertText(alert.Header, languages...)
+		header = message.Text
+	} else {
+		for _, message := range alert.Header {
+			if header == "" || len(message.Text) < len(header) {
+				header = message.Text
+			}
 		}
 	}
 	if len(header) > 100 {
-		header = header[:100] + "..."
+		if characters := []rune(header); len(characters) > 100 {
+			header = string(characters[:100]) + "..."
+		}
 	}
 	var b strings.Builder
 	tc := color.New(color.FgCyan)

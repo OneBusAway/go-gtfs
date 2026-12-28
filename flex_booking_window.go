@@ -53,8 +53,15 @@ func priorBookingTime(travelDate time.Time, days *int32, offset *time.Duration, 
 		return time.Time{}, false
 	}
 	if service == nil {
-		date := travelDate.AddDate(0, 0, -int(*days))
-		if date.Year() < 1 {
+		// Move the calendar label before resolving it in the agency timezone.
+		// Adding directly to local midnight can select the previous civil day.
+		year, month, day := travelDate.Date()
+		label := time.Date(year, month, day, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -int(*days))
+		if label.Year() < 1 {
+			return time.Time{}, false
+		}
+		date, err := parseServiceDate(label.Format("20060102"), travelDate.Location())
+		if err != nil {
 			return time.Time{}, false
 		}
 		return ServiceTime(date, *offset), true
