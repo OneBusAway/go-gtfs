@@ -2,6 +2,7 @@ package gtfs
 
 import (
 	"math"
+	"math/big"
 	"strconv"
 	"strings"
 )
@@ -42,6 +43,43 @@ func (a CurrencyAmount) String() string {
 // arithmetic. Use Units and Scale when exactness matters.
 func (a CurrencyAmount) Float64() float64 {
 	return float64(a.Units) / math.Pow10(a.Scale)
+}
+
+// Add returns the exact sum using the finer of the two input scales. It
+// reports false if the currencies differ, either currency is empty, or the
+// total cannot be represented at that scale.
+func (a CurrencyAmount) Add(b CurrencyAmount) (CurrencyAmount, bool) {
+	if a.Currency == "" || a.Currency != b.Currency {
+		return CurrencyAmount{}, false
+	}
+	scale := max(a.Scale, b.Scale)
+	aUnits, aOK := a.unitsAtScale(scale)
+	bUnits, bOK := b.unitsAtScale(scale)
+	if !aOK || !bOK {
+		return CurrencyAmount{}, false
+	}
+	sum := aUnits.Add(aUnits, bUnits)
+	if !sum.IsInt64() {
+		return CurrencyAmount{}, false
+	}
+	return CurrencyAmount{Units: sum.Int64(), Scale: scale, Currency: a.Currency}, true
+}
+
+func (a CurrencyAmount) unitsAtScale(scale int) (*big.Int, bool) {
+	units := big.NewInt(a.Units)
+	// Add supplies a scale at least as large as this amount's scale.
+	// Unsigned subtraction also handles the full range of int scales.
+	places := uint(scale) - uint(a.Scale)
+	if places == 0 || a.Units == 0 {
+		return units, true
+	}
+	// At twenty places even one rescaled unit cannot fit in int64 after
+	// cancellation by the other operand, which is already at this scale.
+	if places > 19 {
+		return nil, false
+	}
+	factor := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(places)), nil)
+	return units.Mul(units, factor), true
 }
 
 // parseCurrencyAmount reads a decimal such as "2.75" or "-1.5", ignoring

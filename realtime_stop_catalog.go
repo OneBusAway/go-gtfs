@@ -8,6 +8,31 @@ type StopReference struct {
 	Dynamic   *RealtimeStopEntity
 }
 
+// Coordinates returns the latitude and longitude when the reference has a
+// usable pair. Both coordinates must be present and inside geographic bounds.
+func (reference StopReference) Coordinates() (latitude, longitude float64, ok bool) {
+	switch {
+	case reference.Scheduled != nil:
+		stop := reference.Scheduled
+		if stop.Latitude == nil || stop.Longitude == nil {
+			return 0, 0, false
+		}
+		latitude, longitude = *stop.Latitude, *stop.Longitude
+	case reference.Dynamic != nil && reference.Dynamic.Stop != nil:
+		stop := reference.Dynamic.Stop
+		if stop.StopLat == nil || stop.StopLon == nil {
+			return 0, 0, false
+		}
+		latitude, longitude = float64(*stop.StopLat), float64(*stop.StopLon)
+	default:
+		return 0, 0, false
+	}
+	if !validStopCoordinates(latitude, longitude) {
+		return 0, 0, false
+	}
+	return latitude, longitude, true
+}
+
 // RealtimeStopCatalog resolves stop IDs against a schedule and one
 // realtime snapshot. It refers to the original parsed stop data.
 type RealtimeStopCatalog struct {

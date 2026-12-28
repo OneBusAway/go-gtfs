@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"time"
 
 	gtfsrt "github.com/OneBusAway/go-gtfs/proto"
 )
@@ -20,6 +21,8 @@ type DetourVisit struct {
 type detourSpan struct {
 	start, end int // Half-open indexes in the original schedule.
 	stops      []*gtfsrt.ReplacementStop
+	delay      time.Duration
+	delayOnly  bool
 }
 
 // DetourStopPattern applies the modifications selected for this run to the
@@ -29,6 +32,30 @@ type detourSpan struct {
 // original visit or replacement payload without computing new times.
 // Ambiguous selectors and overlapping modifications yield an error.
 func (trip *ScheduledTrip) DetourStopPattern(modifications ...*gtfsrt.TripModifications_Modification) ([]DetourVisit, error) {
+	spans, err := trip.detourSpans(modifications, false)
+	if err != nil {
+		return nil, err
+	}
+	visits := make([]DetourVisit, 0, len(trip.StopTimes))
+	cursor := 0
+	appendScheduled := func(end int) {
+		for i := cursor; i < end; i++ {
+			visit := &trip.StopTimes[i]
+			visits = append(visits, DetourVisit{StopID: visit.Stop.Id, Scheduled: visit})
+		}
+	}
+	for _, span := range spans {
+		appendScheduled(span.start)
+		for _, stop := range span.stops {
+			visits = append(visits, DetourVisit{StopID: stop.GetStopId(), Replacement: stop})
+		}
+		cursor = span.end
+	}
+	appendScheduled(len(trip.StopTimes))
+	return visits, nil
+}
+
+func (trip *ScheduledTrip) detourSpans(modifications []*gtfsrt.TripModifications_Modification, includeShapeDelays bool) ([]detourSpan, error) {
 	for _, visit := range trip.StopTimes {
 		if visit.Stop == nil {
 			return nil, fmt.Errorf("trip %q has a visit without a fixed stop", trip.ID)
@@ -44,7 +71,10 @@ func (trip *ScheduledTrip) DetourStopPattern(modifications ...*gtfsrt.TripModifi
 		if err != nil {
 			return nil, fmt.Errorf("modification %d start: %w", i, err)
 		}
-		span := detourSpan{start: start, end: start, stops: modification.GetReplacementStops()}
+		span := detourSpan{
+			start: start, end: start, stops: modification.GetReplacementStops(),
+			delay: time.Duration(modification.GetPropagatedModificationDelay()) * time.Second,
+		}
 		if selector := modification.GetEndStopSelector(); selector != nil {
 			end, err := detourVisitIndex(trip.StopTimes, selector)
 			if err != nil {
@@ -55,7 +85,12 @@ func (trip *ScheduledTrip) DetourStopPattern(modifications ...*gtfsrt.TripModifi
 			}
 			span.end = end + 1
 		} else if len(span.stops) == 0 {
-			continue
+			if !includeShapeDelays || span.delay == 0 || start == len(trip.StopTimes)-1 {
+				continue
+			}
+			// A shape-only delay starts at the stop after the selector.
+			span.start, span.end = start+1, start+1
+			span.delayOnly = true
 		}
 		for _, replacement := range span.stops {
 			if replacement.GetStopId() == "" {
@@ -65,27 +100,27 @@ func (trip *ScheduledTrip) DetourStopPattern(modifications ...*gtfsrt.TripModifi
 		spans = append(spans, span)
 	}
 
-	slices.SortStableFunc(spans, func(a, b detourSpan) int { return cmp.Compare(a.start, b.start) })
-	visits := make([]DetourVisit, 0, len(trip.StopTimes))
-	cursor, previousStart := 0, -1
-	appendScheduled := func(end int) {
-		for i := cursor; i < end; i++ {
-			visit := &trip.StopTimes[i]
-			visits = append(visits, DetourVisit{StopID: visit.Stop.Id, Scheduled: visit})
+	slices.SortStableFunc(spans, func(a, b detourSpan) int {
+		order := cmp.Compare(a.start, b.start)
+		if order != 0 || a.delayOnly == b.delayOnly {
+			return order
 		}
-	}
+		if a.delayOnly {
+			return -1
+		}
+		return 1
+	})
+	cursor, previousStart := 0, -1
 	for _, span := range spans {
-		if span.start < cursor || span.start == previousStart {
+		if span.start < cursor || (!span.delayOnly && span.start == previousStart) {
 			return nil, fmt.Errorf("overlapping modifications at stop sequence %d", trip.StopTimes[span.start].StopSequence)
 		}
-		appendScheduled(span.start)
-		for _, stop := range span.stops {
-			visits = append(visits, DetourVisit{StopID: stop.GetStopId(), Replacement: stop})
+		cursor = span.end
+		if !span.delayOnly {
+			previousStart = span.start
 		}
-		cursor, previousStart = span.end, span.start
 	}
-	appendScheduled(len(trip.StopTimes))
-	return visits, nil
+	return spans, nil
 }
 
 func detourVisitIndex(visits []ScheduledStopTime, selector *gtfsrt.StopSelector) (int, error) {

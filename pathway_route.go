@@ -16,24 +16,21 @@ type PathwayStep struct {
 // signage. When allow is not nil only steps it accepts may be used. The stops
 // must be the pointers from this feed. A stop routed to itself needs no steps.
 func (feed *Static) PathwayRoute(from, to *Stop, allow func(PathwayStep) bool) ([]PathwayStep, bool) {
-	if from == nil || to == nil {
+	if to == nil {
 		return nil, false
 	}
-	if from == to {
+	return feed.pathwayRoute(from, func(stop *Stop) bool { return stop == to }, allow)
+}
+
+func (feed *Static) pathwayRoute(from *Stop, destination func(*Stop) bool, allow func(PathwayStep) bool) ([]PathwayStep, bool) {
+	if from == nil {
+		return nil, false
+	}
+	if destination(from) {
 		return nil, true
 	}
 
-	outgoing := make(map[*Stop][]*Pathway)
-	for i := range feed.Pathways {
-		pathway := &feed.Pathways[i]
-		if pathway.From == nil || pathway.To == nil {
-			continue
-		}
-		outgoing[pathway.From] = append(outgoing[pathway.From], pathway)
-		if pathway.IsBidirectional {
-			outgoing[pathway.To] = append(outgoing[pathway.To], pathway)
-		}
-	}
+	outgoing := feed.pathwaysByEndpoint()
 
 	previous := map[*Stop]PathwayStep{from: {}}
 	queue := []*Stop{from}
@@ -53,7 +50,7 @@ func (feed *Static) PathwayRoute(from, to *Stop, allow func(PathwayStep) bool) (
 				continue
 			}
 			previous[next] = step
-			if next == to {
+			if destination(next) {
 				var route []PathwayStep
 				for next != from {
 					step = previous[next]
@@ -67,4 +64,27 @@ func (feed *Static) PathwayRoute(from, to *Stop, allow func(PathwayStep) bool) (
 		}
 	}
 	return nil, false
+}
+
+// LocalizedSign returns the sign for the actual direction of the step. Pass
+// the feed's default language and requested languages, in preference order.
+// Without a matching translation, it returns the sign from the pathway.
+func (step PathwayStep) LocalizedSign(translator *Translator, defaultLanguage string, preferences ...string) string {
+	if translator == nil || step.Pathway == nil {
+		return step.Sign
+	}
+	field := "signposted_as"
+	if step.From == step.Pathway.To && step.From != step.Pathway.From {
+		field = "reversed_signposted_as"
+	}
+	if sign, ok := translator.TranslatePreferred(TranslationLookup{
+		TableName:  "pathways",
+		FieldName:  field,
+		RecordId:   step.Pathway.Id,
+		FieldValue: step.Sign,
+		Language:   defaultLanguage,
+	}, preferences...); ok {
+		return sign
+	}
+	return step.Sign
 }
