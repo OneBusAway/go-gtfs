@@ -8,9 +8,10 @@ import (
 // ScheduledDeparture is one boardable visit to a stop. A frequency-based
 // template can supply several departures, each with its own TripStart.
 type ScheduledDeparture struct {
-	Trip      *ScheduledTrip
-	Visit     *ScheduledStopTime
-	Time      time.Time
+	Trip  *ScheduledTrip
+	Visit *ScheduledStopTime
+	Time  time.Time
+	// TripStart is zero when the trip's first departure is unknown.
 	TripStart time.Time
 }
 
@@ -33,28 +34,39 @@ func (feed *Static) ScheduledDeparturesAt(stop *Stop, date time.Time, from, to t
 		if trip.Service == nil || !trip.Service.ActiveOn(date) || len(trip.StopTimes) == 0 {
 			continue
 		}
-		first := trip.StopTimes[0].DepartureTime
+		first := trip.StopTimes[0]
 		for j := range trip.StopTimes[:len(trip.StopTimes)-1] {
 			visit := &trip.StopTimes[j]
-			if visit.Stop != stop || visit.PickupType == PickupDropOffPolicy_No || visit.IsWindowed() {
+			if visit.Stop != stop || visit.PickupType == PickupDropOffPolicy_No || visit.IsWindowed() || visit.TimesMissing {
 				continue
 			}
 			if len(trip.Frequencies) == 0 {
 				if from <= visit.DepartureTime && visit.DepartureTime < to {
-					out = append(out, ScheduledDeparture{Trip: trip, Visit: visit, Time: base.Add(visit.DepartureTime), TripStart: base.Add(first)})
+					var start time.Time
+					if !first.TimesMissing && !first.IsWindowed() {
+						start = base.Add(first.DepartureTime)
+					}
+					out = append(out, ScheduledDeparture{Trip: trip, Visit: visit, Time: base.Add(visit.DepartureTime), TripStart: start})
 				}
 				continue
 			}
-			if first < 0 || visit.DepartureTime < first {
+			if first.TimesMissing || first.DepartureTime < 0 || visit.DepartureTime < first.DepartureTime {
 				continue
 			}
-			delta := visit.DepartureTime - first
+			delta := visit.DepartureTime - first.DepartureTime
 			for _, frequency := range trip.Frequencies {
 				for start := range clipFrequency(frequency, from-delta, to-delta).ExactDepartures() {
-					_, departure, ok := trip.TimesAtDeparture(j, start)
-					if ok {
-						out = append(out, ScheduledDeparture{Trip: trip, Visit: visit, Time: base.Add(departure), TripStart: base.Add(start)})
+					departure := start
+					if j > 0 {
+						var ok bool
+						_, departure, ok = trip.TimesAtDeparture(j, start)
+						if !ok {
+							continue
+						}
 					}
+					// At the first stop, the published run start is the departure.
+					// A template's earlier arrival can precede the service day.
+					out = append(out, ScheduledDeparture{Trip: trip, Visit: visit, Time: base.Add(departure), TripStart: base.Add(start)})
 				}
 			}
 		}

@@ -98,6 +98,11 @@ realtimeData, _ := gtfs.ParseRealtime(b, &gtfs.ParseRealtimeOptions{})
 fmt.Printf("The SF BART currently has %d trains running or scheduled\n", len(realtimeData.Trips))
 ```
 
+For realtime alert text in preferred languages, run
+`go run ./cmd realtime --language fr-CA --language en feed.pb`.
+A regional tag can fall back to a less specific translation, such as `fr`
+for `fr-CA`.
+
 ### Compare two schedule snapshots
 
 Run `go run ./cmd diff-static before.zip after.zip` to get a JSON report of
@@ -108,6 +113,12 @@ includes the warning count for each feed. Shapes aren't compared.
 The calendar check compares how a service is written, not the dates that result,
 so a later `end_date` is reported as a change. A `trip_id` that a feed repeats is
 listed separately, and only its last trip is compared.
+
+To compare operating trips on a single service date, run
+`go run ./cmd diff-static --date 2026-12-25 before.zip after.zip`.
+Calendar exceptions determine which trips operate on that date. A trip
+that stops operating appears under removed trips. A trip that starts
+operating appears under added trips. Other dates are outside this view.
 
 ## Supported GTFS Schedule files
 
@@ -228,6 +239,10 @@ should note:
 - A weekday flag other than `0` or `1` causes the calendar row to be skipped
   with a `CalendarInvalidWeekday` warning. Trips on that service ID are also
   skipped unless `calendar_dates.txt` supplies service dates for it.
+- A `start_date` or `end_date` in `calendar.txt`, or a `date` in
+  `calendar_dates.txt`, which is not a valid `YYYYMMDD` date causes the row to
+  be skipped with a `CalendarInvalidDate` warning. Earlier versions skipped
+  these rows with only a log line.
 
 ## frequencies.txt and upgrading
 

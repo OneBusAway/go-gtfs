@@ -5,6 +5,7 @@ package csv
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -23,6 +24,9 @@ type File struct {
 	duplicateColumns       map[string]struct{}
 	usedDuplicateColumns   []string
 	rowNumber              int
+	padShortRows           bool
+	shortRows              int
+	firstShortRow          int
 	missingRequiredColumns []string
 	currentRow             *row
 	ioErr                  error
@@ -81,6 +85,18 @@ func (f *File) HeaderContent() []string {
 // UsedDuplicateColumns reports the duplicate headings requested so far, once per name.
 func (f *File) UsedDuplicateColumns() []string {
 	return f.usedDuplicateColumns
+}
+
+// PadShortRows makes NextRow read a row with fewer fields than the header as
+// if its missing last fields were empty. By default such a row is an error.
+func (f *File) PadShortRows() {
+	f.padShortRows = true
+}
+
+// ShortRows returns how many rows were padded so far and the number of the
+// first one.
+func (f *File) ShortRows() (count, firstRowNumber int) {
+	return f.shortRows, f.firstShortRow
 }
 
 func (f *File) columnIndex(name string) (int, bool) {
@@ -163,6 +179,17 @@ func (f *File) NextRow() bool {
 		f.currentRow = nil
 		return false
 	}
+	// With this error, the CSV library also returns the row.
+	if f.padShortRows && errors.Is(err, csv.ErrFieldCount) && len(cells) < len(f.headerContent) && !allBlank(cells) {
+		for len(cells) < len(f.headerContent) {
+			cells = append(cells, "")
+		}
+		if f.shortRows == 0 {
+			f.firstShortRow = f.rowNumber + 1
+		}
+		f.shortRows++
+		err = nil
+	}
 	if err != nil {
 		f.currentRow = nil
 		f.ioErr = err
@@ -174,6 +201,15 @@ func (f *File) NextRow() bool {
 	f.rowNumber += 1
 	f.currentRow.cells = cells
 	f.currentRow.missingKeys = nil
+	return true
+}
+
+func allBlank(cells []string) bool {
+	for _, cell := range cells {
+		if strings.TrimSpace(cell) != "" {
+			return false
+		}
+	}
 	return true
 }
 

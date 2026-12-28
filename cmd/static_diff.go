@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -14,6 +15,7 @@ import (
 )
 
 type staticScheduleDiff struct {
+	ServiceDate    string        `json:"service_date,omitempty"`
 	Added          []string      `json:"added_trips"`
 	Removed        []string      `json:"removed_trips"`
 	Changed        []changedTrip `json:"changed_trips"`
@@ -33,9 +35,20 @@ func staticDiffCommand() *cli.Command {
 		Name:      "diff-static",
 		Usage:     "compare scheduled trips in two GTFS feeds",
 		ArgsUsage: "before.zip after.zip",
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "date", Usage: "compare operating trips on this service date (YYYY-MM-DD)"},
+		},
 		Action: func(ctx *cli.Context) error {
 			if ctx.Args().Len() != 2 {
 				return fmt.Errorf("diff-static requires a before and after GTFS ZIP")
+			}
+			var date *time.Time
+			if ctx.IsSet("date") {
+				parsed, err := time.Parse(time.DateOnly, ctx.String("date"))
+				if err != nil {
+					return fmt.Errorf("invalid service date: %w", err)
+				}
+				date = &parsed
 			}
 			before, err := readStaticFeed(ctx.Args().Get(0), gtfs.ParseStaticOptions{SkipShapes: true})
 			if err != nil {
@@ -47,6 +60,9 @@ func staticDiffCommand() *cli.Command {
 			}
 			encoder := json.NewEncoder(ctx.App.Writer)
 			encoder.SetIndent("", "  ")
+			if date != nil {
+				return encoder.Encode(compareSchedulesForDate(before, after, date))
+			}
 			return encoder.Encode(compareSchedules(before, after))
 		},
 	}
@@ -65,14 +81,28 @@ func readStaticFeed(path string, options gtfs.ParseStaticOptions) (*gtfs.Static,
 }
 
 func compareSchedules(before, after *gtfs.Static) staticScheduleDiff {
+	return compareSchedulesForDate(before, after, nil)
+}
+
+func compareSchedulesForDate(before, after *gtfs.Static, date *time.Time) staticScheduleDiff {
 	result := staticScheduleDiff{
 		Added: []string{}, Removed: []string{}, Changed: []changedTrip{},
 		BeforeWarnings: len(before.Warnings), AfterWarnings: len(after.Warnings),
 	}
-	beforeCalendars, afterCalendars := canonicalCalendars(before), canonicalCalendars(after)
+	var beforeCalendars, afterCalendars map[string]gtfs.Service
 	var beforeTrips, afterTrips map[string]*gtfs.ScheduledTrip
 	beforeTrips, result.BeforeRepeated = tripsByID(before)
 	afterTrips, result.AfterRepeated = tripsByID(after)
+	if date != nil {
+		result.ServiceDate = date.Format(time.DateOnly)
+		inactive := func(_ string, trip *gtfs.ScheduledTrip) bool {
+			return trip.Service == nil || !trip.Service.ActiveOn(*date)
+		}
+		maps.DeleteFunc(beforeTrips, inactive)
+		maps.DeleteFunc(afterTrips, inactive)
+	} else {
+		beforeCalendars, afterCalendars = canonicalCalendars(before), canonicalCalendars(after)
+	}
 	for _, trip := range afterTrips {
 		prior := beforeTrips[trip.ID]
 		if prior == nil {
@@ -84,7 +114,7 @@ func compareSchedules(before, after *gtfs.Static) staticScheduleDiff {
 		if !reflect.DeepEqual(tripAttributes(prior), tripAttributes(trip)) {
 			changes = append(changes, "trips")
 		}
-		if !reflect.DeepEqual(beforeCalendars[prior.Service.Id], afterCalendars[trip.Service.Id]) {
+		if date == nil && !reflect.DeepEqual(beforeCalendars[prior.Service.Id], afterCalendars[trip.Service.Id]) {
 			changes = append(changes, "calendar")
 		}
 		if !slices.EqualFunc(prior.StopTimes, trip.StopTimes, func(a, b gtfs.ScheduledStopTime) bool {
