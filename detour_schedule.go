@@ -31,9 +31,12 @@ func (trip *ScheduledTrip) DetourStopTimes(modifications ...*gtfsrt.TripModifica
 	appendScheduled := func(end int) error {
 		for i := cursor; i < end; i++ {
 			visit := &trip.StopTimes[i]
-			arrival, departure := detourOffset(visit.ArrivalTime, delay), detourOffset(visit.DepartureTime, delay)
-			if arrival == nil || departure == nil {
-				return fmt.Errorf("detour timing at stop %q exceeds the supported duration", visit.Stop.Id)
+			var arrival, departure *time.Duration
+			if hasScheduledDetourTime(visit) {
+				arrival, departure = detourOffset(visit.ArrivalTime, delay), detourOffset(visit.DepartureTime, delay)
+				if arrival == nil || departure == nil {
+					return fmt.Errorf("detour timing at stop %q exceeds the supported duration", visit.Stop.Id)
+				}
 			}
 			visits = append(visits, TimedDetourVisit{
 				DetourVisit: DetourVisit{StopID: visit.Stop.Id, Scheduled: visit},
@@ -51,14 +54,16 @@ func (trip *ScheduledTrip) DetourStopTimes(modifications ...*gtfsrt.TripModifica
 			visit := TimedDetourVisit{DetourVisit: DetourVisit{StopID: replacement.GetStopId(), Replacement: replacement}}
 			if replacement.TravelTimeToStop != nil {
 				reference := trip.StopTimes[max(0, span.start-1)]
-				travel := time.Duration(replacement.GetTravelTimeToStop()) * time.Second
-				offset := detourOffset(reference.ArrivalTime, delay)
-				if offset == nil {
-					return nil, fmt.Errorf("detour reference timing at stop %q exceeds the supported duration", reference.Stop.Id)
-				}
-				visit.Arrival = detourOffset(*offset, travel)
-				if visit.Arrival == nil {
-					return nil, fmt.Errorf("detour timing at stop %q exceeds the supported duration", visit.StopID)
+				if hasScheduledDetourTime(&reference) {
+					travel := time.Duration(replacement.GetTravelTimeToStop()) * time.Second
+					offset := detourOffset(reference.ArrivalTime, delay)
+					if offset == nil {
+						return nil, fmt.Errorf("detour reference timing at stop %q exceeds the supported duration", reference.Stop.Id)
+					}
+					visit.Arrival = detourOffset(*offset, travel)
+					if visit.Arrival == nil {
+						return nil, fmt.Errorf("detour timing at stop %q exceeds the supported duration", visit.StopID)
+					}
 				}
 			}
 			visits = append(visits, visit)
@@ -74,6 +79,10 @@ func (trip *ScheduledTrip) DetourStopTimes(modifications ...*gtfsrt.TripModifica
 		return nil, err
 	}
 	return visits, nil
+}
+
+func hasScheduledDetourTime(visit *ScheduledStopTime) bool {
+	return !visit.TimesMissing && !visit.IsWindowed() && visit.ArrivalTime >= 0 && visit.DepartureTime >= 0
 }
 
 func detourOffset(offset, delay time.Duration) *time.Duration {
