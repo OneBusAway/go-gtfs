@@ -70,3 +70,59 @@ func TestProjectStopUpdatesPropagatesUntilAnExplicitBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectStopUpdatesUntimedStopsDoNotUseMidnight(t *testing.T) {
+	date := time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)
+	template := &gtfs.ScheduledTrip{
+		ID: "untimed",
+		StopTimes: []gtfs.ScheduledStopTime{
+			{Stop: &gtfs.Stop{Id: "A"}, StopSequence: 1, TimesMissing: true},
+			{Stop: &gtfs.Stop{Id: "B"}, StopSequence: 2, ArrivalTime: 8*time.Hour + 10*time.Minute, DepartureTime: 8*time.Hour + 10*time.Minute},
+			{Stop: &gtfs.Stop{Id: "C"}, StopSequence: 3, TimesMissing: true},
+			{Stop: &gtfs.Stop{Id: "D"}, StopSequence: 4, ArrivalTime: 8*time.Hour + 20*time.Minute, DepartureTime: 8*time.Hour + 20*time.Minute},
+			{Stop: &gtfs.Stop{Id: "E"}, StopSequence: 5, TimesMissing: true},
+			{Stop: &gtfs.Stop{Id: "F"}, StopSequence: 6, ArrivalTime: 8*time.Hour + 30*time.Minute, DepartureTime: 8*time.Hour + 30*time.Minute},
+		},
+	}
+	explicitArrival := date.Add(8*time.Hour + 15*time.Minute)
+	updates := []gtfs.StopTimeUpdate{
+		{
+			StopSequence:         ptr(uint32(3)),
+			ScheduleRelationship: gtfsrt.TripUpdate_StopTimeUpdate_SCHEDULED,
+			Arrival:              &gtfs.StopTimeEvent{Time: &explicitArrival},
+		},
+		{
+			StopSequence:         ptr(uint32(5)),
+			ScheduleRelationship: gtfsrt.TripUpdate_StopTimeUpdate_SCHEDULED,
+			Departure:            &gtfs.StopTimeEvent{Delay: ptr(3 * time.Minute)},
+		},
+	}
+	got, err := template.ProjectStopUpdates(date, updates, ptr(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNil := func(idx int, v *time.Time, label string) {
+		t.Helper()
+		if v != nil {
+			t.Errorf("visit %d %s = %v, want nil", idx, label, *v)
+		}
+	}
+	assertTime := func(idx int, v *time.Time, want time.Time, label string) {
+		t.Helper()
+		if v == nil || !v.Equal(want) {
+			t.Errorf("visit %d %s = %v, want %v", idx, label, v, want)
+		}
+	}
+	assertNil(0, got[0].Arrival, "arrival")
+	assertNil(0, got[0].Departure, "departure")
+	assertTime(1, got[1].Arrival, date.Add(8*time.Hour+11*time.Minute), "arrival")
+	assertTime(1, got[1].Departure, date.Add(8*time.Hour+11*time.Minute), "departure")
+	assertTime(2, got[2].Arrival, explicitArrival, "arrival")
+	assertNil(2, got[2].Departure, "departure")
+	assertTime(3, got[3].Arrival, date.Add(8*time.Hour+21*time.Minute), "arrival")
+	assertTime(3, got[3].Departure, date.Add(8*time.Hour+21*time.Minute), "departure")
+	assertNil(4, got[4].Arrival, "arrival")
+	assertNil(4, got[4].Departure, "departure")
+	assertTime(5, got[5].Arrival, date.Add(8*time.Hour+33*time.Minute), "arrival")
+	assertTime(5, got[5].Departure, date.Add(8*time.Hour+33*time.Minute), "departure")
+}
