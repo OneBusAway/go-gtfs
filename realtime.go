@@ -512,6 +512,12 @@ type ParseRealtimeOptions struct {
 	Extension extensions.Extension
 }
 
+// perMessageExtension is implemented by extensions that keep state while
+// parsing a message and so need a fresh instance for each one.
+type perMessageExtension interface {
+	ForMessage() extensions.Extension
+}
+
 func (opts *ParseRealtimeOptions) timezoneOrUTC() *time.Location {
 	if opts != nil && opts.Timezone != nil {
 		return opts.Timezone
@@ -920,6 +926,9 @@ func ParseRealtime(content []byte, opts *ParseRealtimeOptions) (*Realtime, error
 	}
 	if localOpts.Extension == nil {
 		localOpts.Extension = extensions.NoExtension()
+	}
+	if extension, ok := localOpts.Extension.(perMessageExtension); ok {
+		localOpts.Extension = extension.ForMessage()
 	}
 	opts = &localOpts
 	feedMessage := &gtfsrt.FeedMessage{}
