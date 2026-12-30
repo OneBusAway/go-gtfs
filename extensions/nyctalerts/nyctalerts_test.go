@@ -3,6 +3,7 @@ package nyctalerts_test
 import (
 	"encoding/json"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -189,6 +190,66 @@ func TestElevatorAlerts(t *testing.T) {
 			if !reflect.DeepEqual(result.Alerts, tc.wantAlerts) {
 				t.Errorf("got != want\n got=%+v\nwant=%+v", result.Alerts, tc.wantAlerts)
 			}
+		})
+	}
+}
+
+func TestElevatorAlertsReusedOptions(t *testing.T) {
+	var entities []*gtfsrt.FeedEntity
+	for _, stopID := range []string{"R25N", "R25S", "E01N", "E01S"} {
+		entities = append(entities, &gtfsrt.FeedEntity{
+			Id:    ptr(stopID + "#EL728"),
+			Alert: &gtfsrt.Alert{},
+		})
+	}
+	content, err := proto.Marshal(&gtfsrt.FeedMessage{
+		Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: ptr("2.0")},
+		Entity: entities,
+	})
+	if err != nil {
+		t.Fatalf("failed to marshal GTFS-RT message: %s", err)
+	}
+
+	for _, policy := range []nyctalerts.ElevatorAlertsDeduplicationPolicy{
+		nyctalerts.NoDeduplication,
+		nyctalerts.DeduplicateInStation,
+		nyctalerts.DeduplicateInComplex,
+	} {
+		newOpts := func() *gtfs.ParseRealtimeOptions {
+			return &gtfs.ParseRealtimeOptions{
+				Extension: nyctalerts.Extension(nyctalerts.ExtensionOpts{ElevatorAlertsDeduplicationPolicy: policy}),
+			}
+		}
+		want, err := gtfs.ParseRealtime(content, newOpts())
+		if err != nil {
+			t.Fatalf("failed to parse GTFS-RT message: %s", err)
+		}
+		check := func(t *testing.T, opts *gtfs.ParseRealtimeOptions) {
+			got, err := gtfs.ParseRealtime(content, opts)
+			if err != nil {
+				t.Errorf("failed to parse GTFS-RT message: %s", err)
+			} else if !reflect.DeepEqual(got.Alerts, want.Alerts) {
+				t.Errorf("got != want\n got=%+v\nwant=%+v", got.Alerts, want.Alerts)
+			}
+		}
+
+		t.Run(string(policy)+"/sequential", func(t *testing.T) {
+			opts := newOpts()
+			for range 3 {
+				check(t, opts)
+			}
+		})
+		t.Run(string(policy)+"/concurrent", func(t *testing.T) {
+			opts := newOpts()
+			var wg sync.WaitGroup
+			for range 8 {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					check(t, opts)
+				}()
+			}
+			wg.Wait()
 		})
 	}
 }

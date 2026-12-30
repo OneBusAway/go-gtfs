@@ -102,6 +102,12 @@ type extension struct {
 	extensions.NoExtensionImpl
 }
 
+// ForMessage returns the extension to use for a single message. Elevator alerts
+// are only deduplicated within a message.
+func (e extension) ForMessage() extensions.Extension {
+	return Extension(e.opts)
+}
+
 var priortyToEffect = map[gtfsrt.MercuryEntitySelector_Priority]gtfsrt.Alert_Effect{
 	gtfsrt.MercuryEntitySelector_PRIORITY_NO_SCHEDULED_SERVICE:     gtfsrt.Alert_NO_SERVICE,
 	gtfsrt.MercuryEntitySelector_PRIORITY_NO_MIDDAY_SERVICE:        gtfsrt.Alert_REDUCED_SERVICE,
