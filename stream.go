@@ -41,6 +41,9 @@ type StaticStream struct {
 	// hasShapeDistances is true when any stop time in the feed has a
 	// shape_dist_traveled value, which decides how times are interpolated.
 	hasShapeDistances bool
+	// hasContinuousBehavior is true when a stop-time row enables continuous
+	// pickup or drop-off, including a row rejected for another invalid field.
+	hasContinuousBehavior bool
 	// shapeRowCounts holds how many points each shape has.
 	shapeRowCounts map[string]int
 }
@@ -89,6 +92,7 @@ func (s *StaticStream) countStopTimeRows(file *csv.File, static *Static, stopIdT
 	s.refs = newStopTimeReferences(static, stopIdToStop)
 	reader, missing := newStopTimeReader(file, s.refs)
 	if missing != nil {
+		s.hasContinuousBehavior = hasRouteContinuousBehavior(static.Trips)
 		return missingColumnsWarning(file, missing)
 	}
 	eachTripRow(file, reader.tripIDColumn, s.refs.tripIndexes, reader.read, func(tripIndex int, _ ScheduledStopTime) bool {
@@ -96,6 +100,7 @@ func (s *StaticStream) countStopTimeRows(file *csv.File, static *Static, stopIdT
 		return true
 	})
 	s.hasShapeDistances = reader.hasShapeDistances
+	s.hasContinuousBehavior = reader.hasContinuousBehavior
 	return reader.warnings
 }
 

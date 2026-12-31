@@ -2418,6 +2418,8 @@ type zipBuilder struct {
 }
 
 func newZipBuilder() *zipBuilder {
+	// Keep a neutral calendar header in feeds used by tests for unrelated
+	// parser behavior. Tests for missing calendar files remove it explicitly.
 	return (&zipBuilder{m: map[string]string{}}).add(
 		"agency.txt", "agency_id,agency_name,agency_url,agency_timezone",
 	).add(
@@ -2426,6 +2428,8 @@ func newZipBuilder() *zipBuilder {
 		"stops.txt", "stop_id",
 	).add(
 		"transfers.txt", "from_stop_id,to_stop_id",
+	).add(
+		"calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date",
 	).add(
 		"trips.txt", "route_id,service_id,trip_id",
 	).add(
