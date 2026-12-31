@@ -1466,6 +1466,12 @@ func TestParse(t *testing.T) {
 				Routes:   []Route{defaultRoute},
 				Services: []Service{defaultService},
 				Stops:    []Stop{defaultStop},
+				Warnings: []warnings.StaticWarning{
+					{
+						Kind: warnings.ShapesRequired{},
+						File: constants.ShapesFile,
+					},
+				},
 				Trips: []ScheduledTrip{
 					{
 						Route:                &defaultRoute,
