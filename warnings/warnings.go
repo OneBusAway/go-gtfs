@@ -838,3 +838,42 @@ type PlaceIDConflict struct {
 func (w PlaceIDConflict) Error() string {
 	return fmt.Sprintf("boarding location %q is also defined in %s", w.ID, w.OtherFile)
 }
+
+// RecordSkipped reports a static GTFS record that was ignored while parsing.
+// The surrounding StaticWarning retains the source file and row contents.
+type RecordSkipped struct {
+	Entity string
+	ID     string
+	Reason string
+}
+
+func (w RecordSkipped) Error() string {
+	if w.ID == "" {
+		return fmt.Sprintf("%s row was skipped: %s", w.Entity, w.Reason)
+	}
+	return fmt.Sprintf("%s %q was skipped: %s", w.Entity, w.ID, w.Reason)
+}
+
+// ReferenceNotFound reports an unresolved optional reference on a record
+// that is otherwise retained by the parser.
+type ReferenceNotFound struct {
+	Entity      string
+	ID          string
+	Field       string
+	ReferenceID string
+}
+
+func (w ReferenceNotFound) Error() string {
+	return fmt.Sprintf("%s %q references unknown %s %q", w.Entity, w.ID, w.Field, w.ReferenceID)
+}
+
+// ShapeDuplicateSequence reports a later shape point with a sequence number
+// already used by the same shape. The first point is retained.
+type ShapeDuplicateSequence struct {
+	ShapeID  string
+	Sequence int32
+}
+
+func (w ShapeDuplicateSequence) Error() string {
+	return fmt.Sprintf("shape %q has duplicate shape_pt_sequence %d; keeping first point", w.ShapeID, w.Sequence)
+}

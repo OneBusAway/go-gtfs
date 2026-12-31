@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"log"
 	"strings"
 	"testing"
 	"time"
@@ -534,6 +533,13 @@ func TestParse(t *testing.T) {
 			).build(),
 			expected: &Static{
 				Stops: []Stop{{Id: "a"}, {Id: "b"}},
+				Warnings: []warnings.StaticWarning{{
+					Kind:          warnings.RecordSkipped{Entity: "stop", Reason: "missing required values [stop_id]"},
+					File:          constants.StopsFile,
+					RowNumber:     3,
+					RowContent:    []string{"", "b"},
+					HeaderContent: []string{"stop_id", "parent_station"},
+				}},
 			},
 		},
 		{
@@ -722,6 +728,26 @@ func TestParse(t *testing.T) {
 						ToRoute:         &otherRoute,
 						FromTrip:        &defaultTrip,
 						ToTrip:          &otherTrip,
+					},
+				},
+				Warnings: []warnings.StaticWarning{
+					{
+						Kind: warnings.ReferenceNotFound{
+							Entity: "trip", ID: "trip_id", Field: "shape_id", ReferenceID: "shape_id",
+						},
+						File:          constants.TripsFile,
+						RowNumber:     1,
+						RowContent:    []string{"route_id", "service_id", "trip_id", "shape_id"},
+						HeaderContent: []string{"route_id", "service_id", "trip_id", "shape_id"},
+					},
+					{
+						Kind: warnings.ReferenceNotFound{
+							Entity: "trip", ID: "other_trip_id", Field: "shape_id", ReferenceID: "other_shape_id",
+						},
+						File:          constants.TripsFile,
+						RowNumber:     2,
+						RowContent:    []string{"other_route_id", "service_id", "other_trip_id", "other_shape_id"},
+						HeaderContent: []string{"route_id", "service_id", "trip_id", "shape_id"},
 					},
 				},
 			},
@@ -1669,6 +1695,17 @@ func TestParse(t *testing.T) {
 					},
 				},
 				Shapes: []Shape{},
+				Warnings: []warnings.StaticWarning{
+					{
+						Kind: warnings.ReferenceNotFound{
+							Entity: "trip", ID: "trip_id", Field: "shape_id", ReferenceID: "shape_id",
+						},
+						File:          constants.TripsFile,
+						RowNumber:     1,
+						RowContent:    []string{"route_id", "service_id", "trip_id", "shape_id"},
+						HeaderContent: []string{"route_id", "service_id", "trip_id", "shape_id"},
+					},
+				},
 			},
 		},
 		{
@@ -2220,6 +2257,22 @@ func TestParse(t *testing.T) {
 						},
 					},
 				},
+				Warnings: []warnings.StaticWarning{
+					{
+						Kind:          warnings.RecordSkipped{Entity: "frequency", ID: "trip_id", Reason: `headway_secs "0" must be a positive integer`},
+						File:          constants.FrequenciesFile,
+						RowNumber:     1,
+						RowContent:    []string{"trip_id", "00:00:00", "01:00:00", "0"},
+						HeaderContent: []string{"trip_id", "start_time", "end_time", "headway_secs"},
+					},
+					{
+						Kind:          warnings.RecordSkipped{Entity: "frequency", ID: "trip_id", Reason: `headway_secs "-60" must be a positive integer`},
+						File:          constants.FrequenciesFile,
+						RowNumber:     2,
+						RowContent:    []string{"trip_id", "01:00:00", "02:00:00", "-60"},
+						HeaderContent: []string{"trip_id", "start_time", "end_time", "headway_secs"},
+					},
+				},
 			},
 		},
 		{
@@ -2235,6 +2288,13 @@ func TestParse(t *testing.T) {
 				Services: []Service{defaultService},
 				Stops:    []Stop{defaultStop},
 				Trips:    []ScheduledTrip{defaultTrip},
+				Warnings: []warnings.StaticWarning{{
+					Kind:          warnings.RecordSkipped{Entity: "frequency", ID: "some_trip", Reason: "references an unknown trip_id"},
+					File:          constants.FrequenciesFile,
+					RowNumber:     1,
+					RowContent:    []string{"some_trip", "00:00:00", "01:00:00", "180"},
+					HeaderContent: []string{"trip_id", "start_time", "end_time", "headway_secs"},
+				}},
 			},
 		},
 		{
@@ -3053,14 +3113,15 @@ func TestParseStatic_PaddedCalendarDayFlags(t *testing.T) {
 	}
 }
 
-func TestParseStatic_InvalidCalendarDatesAreLoggedAndSkipped(t *testing.T) {
+func TestParseStatic_InvalidCalendarDatesAreReportedAsWarnings(t *testing.T) {
 	const calendarHeader = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date"
 	const exceptionHeader = "service_id,date,exception_type"
 	for _, tc := range []struct {
-		desc    string
-		content []byte
-		want    Service
-		wantLog []string
+		desc        string
+		content     []byte
+		want        Service
+		wantWarning warnings.CalendarInvalidDate
+		file        constants.StaticFile
 	}{
 		{
 			desc: "invalid start_date",
@@ -3069,8 +3130,9 @@ func TestParseStatic_InvalidCalendarDatesAreLoggedAndSkipped(t *testing.T) {
 				"invalid_start,1,0,0,0,0,0,0,not-a-date,20220507",
 				"service_id,1,0,0,0,0,0,0,20220504,20220507",
 			).build(),
-			want:    Service{Id: "service_id", Monday: true, StartDate: may4, EndDate: may7},
-			wantLog: []string{"Skipping calendar.txt row because of invalid start_date:", "not-a-date", `service_id "invalid_start"`},
+			want:        Service{Id: "service_id", Monday: true, StartDate: may4, EndDate: may7},
+			wantWarning: warnings.CalendarInvalidDate{ServiceID: "invalid_start", Column: "start_date", Value: "not-a-date"},
+			file:        constants.CalendarFile,
 		},
 		{
 			desc: "invalid end_date",
@@ -3079,8 +3141,9 @@ func TestParseStatic_InvalidCalendarDatesAreLoggedAndSkipped(t *testing.T) {
 				"invalid_end,1,0,0,0,0,0,0,20220504,20220230",
 				"service_id,1,0,0,0,0,0,0,20220504,20220507",
 			).build(),
-			want:    Service{Id: "service_id", Monday: true, StartDate: may4, EndDate: may7},
-			wantLog: []string{"Skipping calendar.txt row because of invalid end_date:", "20220230", `service_id "invalid_end"`},
+			want:        Service{Id: "service_id", Monday: true, StartDate: may4, EndDate: may7},
+			wantWarning: warnings.CalendarInvalidDate{ServiceID: "invalid_end", Column: "end_date", Value: "20220230"},
+			file:        constants.CalendarFile,
 		},
 		{
 			desc: "invalid added date",
@@ -3090,8 +3153,9 @@ func TestParseStatic_InvalidCalendarDatesAreLoggedAndSkipped(t *testing.T) {
 				"service_id,20220504,1",
 				"service_id,20220507,2",
 			).build(),
-			want:    Service{Id: "service_id", StartDate: may4, EndDate: may7, AddedDates: []time.Time{may4}, RemovedDates: []time.Time{may7}},
-			wantLog: []string{"Skipping calendar_dates.txt row because of invalid date:", "20221301", `service_id "invalid_added"`},
+			want:        Service{Id: "service_id", StartDate: may4, EndDate: may7, AddedDates: []time.Time{may4}, RemovedDates: []time.Time{may7}},
+			wantWarning: warnings.CalendarInvalidDate{ServiceID: "invalid_added", Column: "date", Value: "20221301"},
+			file:        constants.CalendarDatesFile,
 		},
 		{
 			desc: "invalid removed date",
@@ -3101,16 +3165,12 @@ func TestParseStatic_InvalidCalendarDatesAreLoggedAndSkipped(t *testing.T) {
 				"service_id,20220504,1",
 				"service_id,20220507,2",
 			).build(),
-			want:    Service{Id: "service_id", StartDate: may4, EndDate: may7, AddedDates: []time.Time{may4}, RemovedDates: []time.Time{may7}},
-			wantLog: []string{"Skipping calendar_dates.txt row because of invalid date:", "20221301", `service_id "invalid_removed"`},
+			want:        Service{Id: "service_id", StartDate: may4, EndDate: may7, AddedDates: []time.Time{may4}, RemovedDates: []time.Time{may7}},
+			wantWarning: warnings.CalendarInvalidDate{ServiceID: "invalid_removed", Column: "date", Value: "20221301"},
+			file:        constants.CalendarDatesFile,
 		},
 	} {
 		t.Run(tc.desc, func(t *testing.T) {
-			var output bytes.Buffer
-			originalOutput := log.Writer()
-			t.Cleanup(func() { log.SetOutput(originalOutput) })
-			log.SetOutput(&output)
-
 			static, err := ParseStatic(tc.content, ParseStaticOptions{})
 			if err != nil {
 				t.Fatalf("ParseStatic() got error %v, want nil", err)
@@ -3118,19 +3178,21 @@ func TestParseStatic_InvalidCalendarDatesAreLoggedAndSkipped(t *testing.T) {
 			if diff := cmp.Diff([]Service{tc.want}, static.Services); diff != "" {
 				t.Errorf("services got != want, diff=%s", diff)
 			}
-			for _, want := range tc.wantLog {
-				if got := output.String(); !strings.Contains(got, want) {
-					t.Errorf("log output got %q, want to contain %q", got, want)
+			found := false
+			for _, warning := range static.Warnings {
+				if warning.Kind == tc.wantWarning && warning.File == tc.file {
+					found = true
+					break
 				}
 			}
-			if got := strings.Count(output.String(), tc.wantLog[0]); got != 1 {
-				t.Errorf("calendar date error log count got %d, want 1", got)
+			if !found {
+				t.Errorf("warnings = %+v, want %v for %s", static.Warnings, tc.wantWarning, tc.file)
 			}
 		})
 	}
 }
 
-func TestParseStatic_ValidCalendarDatesDoNotLog(t *testing.T) {
+func TestParseStatic_ValidCalendarDatesDoNotWarn(t *testing.T) {
 	for _, tc := range []struct {
 		desc    string
 		padding string
@@ -3152,11 +3214,6 @@ func TestParseStatic_ValidCalendarDatesDoNotLog(t *testing.T) {
 				"service_id,"+endDate+",2",
 			).build()
 
-			var output bytes.Buffer
-			originalOutput := log.Writer()
-			t.Cleanup(func() { log.SetOutput(originalOutput) })
-			log.SetOutput(&output)
-
 			static, err := ParseStatic(content, ParseStaticOptions{})
 			if err != nil {
 				t.Fatalf("ParseStatic() got error %v, want nil", err)
@@ -3165,13 +3222,9 @@ func TestParseStatic_ValidCalendarDatesDoNotLog(t *testing.T) {
 			if diff := cmp.Diff(want, static.Services); diff != "" {
 				t.Errorf("services got != want, diff=%s", diff)
 			}
-			for _, message := range []string{
-				"Skipping calendar.txt row because of invalid start_date:",
-				"Skipping calendar.txt row because of invalid end_date:",
-				"Skipping calendar_dates.txt row because of invalid date:",
-			} {
-				if got := output.String(); strings.Contains(got, message) {
-					t.Errorf("log output got %q, want no calendar date errors", got)
+			for _, warning := range static.Warnings {
+				if _, ok := warning.Kind.(warnings.CalendarInvalidDate); ok {
+					t.Errorf("unexpected calendar date warning: %+v", warning)
 				}
 			}
 		})

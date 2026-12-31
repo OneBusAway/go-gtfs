@@ -161,6 +161,29 @@ and whether the parser reads it. Please report gaps in this repository's [issues
 | [attributions.txt](https://gtfs.org/documentation/schedule/reference/#attributionstxt)                 | ✅         | Optional                |                                                                                                                                                                                                                      |
 | [licenses.txt](https://gtfs.org/documentation/schedule/reference/#licensestxt) | ✅ | Optional | Feed and table license declarations |
 
+## Static parser warnings and upgrading
+
+The static parser reports skipped records and unresolved references through
+`Static.Warnings` instead of writing parser diagnostics to stdout or stderr.
+This applies to routes, stops, location groups, calendar services and dates,
+trips, stop times, shape points and frequencies.
+
+- `RecordSkipped` identifies a source row that was not included in the parsed
+  feed, with the entity, ID when available, and reason.
+- `ReferenceNotFound` identifies a retained record whose `shape_id` does not
+  resolve. The trip is still kept with a nil shape.
+- `ShapeDuplicateSequence` identifies a later shape point that repeats a
+  `shape_pt_sequence`; the first point is retained.
+- `MissingColumns` identifies files that lack required headers. In the
+  affected parser paths, these diagnostics were previously printed to stdout.
+
+Each warning includes its source file and, for row-level diagnostics, the row
+number and row contents. Parsing remains non-fatal where it was non-fatal
+before; the parser's existing skip/keep behavior is unchanged. With
+`StaticStream`, invalid shape-point warnings are available after parsing,
+while duplicate shape-sequence warnings are appended to `Static.Warnings` as
+`EachShape` reads the affected shapes.
+
 ## GTFS-Flex and upgrading
 
 Feeds that use [GTFS-Flex](https://gtfs.org/community/extensions/flex/) now parse into
@@ -250,6 +273,9 @@ should note:
   `FrequencyInvalidExactTimes` warning. The frequency is still kept and read as
   `FrequencyBased`, as before.
 - Whitespace around the `exact_times` value is ignored.
+- A frequency row with a missing required value, unknown trip, non-positive or
+  invalid `headway_secs`, or invalid `start_time`/`end_time` is skipped with a
+  `RecordSkipped` warning. Earlier versions only wrote these cases to the log.
 - A `frequencies.txt` missing a required column now adds a `MissingColumns` warning to
   `Static.Warnings`. Before, this was only printed to stdout.
 
