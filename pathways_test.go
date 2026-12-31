@@ -24,10 +24,17 @@ var pathwayStops = []string{
 
 func parsePathwaysFeed(t *testing.T, stopLines []string, pathwayLines ...string) *Static {
 	t.Helper()
-	b := newZipBuilderWithDefaults().add("stops.txt", stopLines...)
+	b := newZipBuilderWithDefaults().
+		add("stops.txt", stopLines...).
+		add("levels.txt",
+			"level_id,level_index",
+			"ground,0",
+		)
+
 	if pathwayLines != nil {
 		b.add("pathways.txt", pathwayLines...)
 	}
+
 	static, err := ParseStatic(b.build(), ParseStaticOptions{})
 	if err != nil {
 		t.Fatalf("ParseStatic: %s", err)

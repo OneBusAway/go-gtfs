@@ -154,7 +154,9 @@ func parseStopAccess(s string) (a StopAccess, ok bool) {
 // required value is missing or invalid, if it names an unknown stop or one
 // GTFS forbids as a pathway end, if it is a bidirectional exit gate, or if
 // its pathway_id repeats an earlier one. An invalid optional value is read as unset with a warning.
-func parsePathways(csv *csv.File, stopIdToStop map[string]*Stop) ([]Pathway, []warnings.StaticWarning) {
+// hasElevatorPathway is true when a row declares pathway_mode=5, even if
+// another field on that row makes the pathway unusable.
+func parsePathways(csv *csv.File, stopIdToStop map[string]*Stop) ([]Pathway, bool, []warnings.StaticWarning) {
 	idColumn := csv.RequiredColumn("pathway_id")
 	fromColumn := csv.RequiredColumn("from_stop_id")
 	toColumn := csv.RequiredColumn("to_stop_id")
@@ -169,10 +171,11 @@ func parsePathways(csv *csv.File, stopIdToStop map[string]*Stop) ([]Pathway, []w
 	reversedSignpostedAsColumn := csv.OptionalColumn("reversed_signposted_as")
 
 	if w := checkForMissingColumns(csv); len(w) > 0 {
-		return nil, w
+		return nil, false, w
 	}
 
 	var pathways []Pathway
+	var hasElevatorPathway bool
 	var w []warnings.StaticWarning
 	invalid := func(id, format string, a ...any) {
 		w = append(w, warnings.NewStaticWarning(csv, warnings.PathwayInvalid{PathwayID: id, Reason: fmt.Sprintf(format, a...)}))
@@ -232,12 +235,15 @@ func parsePathways(csv *csv.File, stopIdToStop map[string]*Stop) ([]Pathway, []w
 		toID := toColumn.Read()
 		rawMode := modeColumn.Read()
 		rawBidirectional := bidirectionalColumn.Read()
+		mode, modeOK := parsePathwayMode(rawMode)
+		if modeOK && mode == PathwayMode_Elevator {
+			hasElevatorPathway = true
+		}
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
 			invalid(id, "missing values %s", missingKeys)
 			continue
 		}
-		mode, ok := parsePathwayMode(rawMode)
-		if !ok {
+		if !modeOK {
 			invalid(id, "invalid pathway_mode %q", rawMode)
 			continue
 		}
@@ -289,5 +295,5 @@ func parsePathways(csv *csv.File, stopIdToStop map[string]*Stop) ([]Pathway, []w
 			ReversedSignpostedAs: reversedSignpostedAsColumn.Read(),
 		})
 	}
-	return pathways, w
+	return pathways, hasElevatorPathway, w
 }

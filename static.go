@@ -525,7 +525,9 @@ type ParseStaticOptions struct {
 
 	// StopTimes controls how much of stop_times.txt is kept. Stop times
 	// dominate the memory of a parsed feed, so callers that do not need
-	// arrival and departure times can save most of it.
+	// arrival and departure times can save most of it. StopTimesNone also
+	// prevents checking continuous behavior declared only in stop_times.txt
+	// when determining whether shapes.txt is required.
 	StopTimes StopTimesMode
 
 	// PreserveRawRouteColors keeps route_color and route_text_color values
@@ -604,6 +606,11 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 	// Set when a Fares V1 file cannot be read or lacks a required column, so
 	// that both are dropped.
 	faresV1Unreadable := false
+	// Set when a stop_times row declares effective continuous pickup or drop-off.
+	hasContinuousBehavior := false
+	// Set when pathways.txt declares an elevator pathway, even if another
+	// field on that pathway causes the row to be skipped.
+	hasElevatorPathway := false
 	dropFaresV1 := func() {
 		faresV1Unreadable = true
 		result.FareAttributes, result.FareRules = nil, nil
@@ -779,13 +786,16 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 		{
 			File: constants.PathwaysFile,
 			Action: func(file *csv.File) (w []warnings.StaticWarning) {
-				result.Pathways, w = parsePathways(file, stopIdToStop)
+				result.Pathways, hasElevatorPathway, w = parsePathways(file, stopIdToStop)
 				return
 			},
 			Optional: true,
 			// Pathways describe a station's whole access graph, so part of
 			// it would mislead routing.
-			Discard: func() { result.Pathways = nil },
+			Discard: func() {
+				result.Pathways = nil
+				hasElevatorPathway = false
+			},
 		},
 		{
 			File: constants.AreasFile,
@@ -988,10 +998,12 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 					return stream.countStopTimeRows(file, result, stopIdToStop)
 				}
 				if opts.StopTimes == StopTimesStopsOnly {
-					parseTripStops(file, result, stopIdToStop)
+					hasContinuousBehavior = parseTripStops(file, result, stopIdToStop)
 					return nil
 				}
-				return parseScheduledStopTimes(file, result, stopIdToStop)
+				w, hasContinuous := parseScheduledStopTimes(file, result, stopIdToStop)
+				hasContinuousBehavior = hasContinuous
+				return w
 			},
 			Skip: opts.StopTimes == StopTimesNone,
 		},
@@ -1044,6 +1056,38 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 		result.Warnings = append(result.Warnings, w...)
 	}
 	result.Warnings = append(result.Warnings, placeIDConflicts(result, stopIdToStop)...)
+
+	// StopTimesNone deliberately avoids reading stop_times.txt. In that mode,
+	// route-level continuous behavior is the only information available to
+	// decide whether shapes.txt is required.
+	if opts.StopTimes == StopTimesNone {
+		hasContinuousBehavior = hasRouteContinuousBehavior(result.Trips)
+	} else if stream != nil {
+		hasContinuousBehavior = stream.hasContinuousBehavior
+	}
+
+	// calendar.txt and calendar_dates.txt are conditional alternatives. The
+	// parser cannot infer which dates are intentionally absent from a
+	// calendar_dates-only feed, but it can report when neither file is present.
+	if isAbsentOrEmpty(fileNameToFile[constants.CalendarFile]) &&
+		isAbsentOrEmpty(fileNameToFile[constants.CalendarDatesFile]) {
+		result.Warnings = append(result.Warnings, warnings.NewFileWarning(
+			constants.CalendarFile, warnings.ServiceDatesMissing{},
+		))
+	}
+
+	if hasContinuousBehavior && isAbsentOrEmpty(fileNameToFile[constants.ShapesFile]) {
+		result.Warnings = append(result.Warnings, warnings.NewFileWarning(
+			constants.ShapesFile, warnings.ShapesRequired{},
+		))
+	}
+
+	if hasElevatorPathway && isAbsentOrEmpty(fileNameToFile[constants.LevelsFile]) {
+		result.Warnings = append(result.Warnings, warnings.NewFileWarning(
+			constants.LevelsFile, warnings.LevelsRequired{},
+		))
+	}
+
 	return result, nil
 }
 
@@ -2168,10 +2212,10 @@ func parseArrivalDeparture(arrivalRaw, departureRaw string) (arrival, departure 
 	return arrival, departure, arrivalInvalid, departureInvalid
 }
 
-func parseScheduledStopTimes(csv *csv.File, static *Static, stopIdToStop map[string]*Stop) []warnings.StaticWarning {
+func parseScheduledStopTimes(csv *csv.File, static *Static, stopIdToStop map[string]*Stop) ([]warnings.StaticWarning, bool) {
 	reader, missing := newStopTimeReader(csv, newStopTimeReferences(static, stopIdToStop))
 	if missing != nil {
-		return missingColumnsWarning(csv, missing)
+		return missingColumnsWarning(csv, missing), hasRouteContinuousBehavior(static.Trips)
 	}
 	stopTimesByTrip := readTripRows(csv, reader.tripIDColumn, len(static.Trips), reader.refs.tripIndexes, reader.read)
 	for i, stopTimes := range stopTimesByTrip {
@@ -2180,7 +2224,7 @@ func parseScheduledStopTimes(csv *csv.File, static *Static, stopIdToStop map[str
 		}
 		static.Trips[i].StopTimes = finishTripStopTimes(stopTimes, reader.hasShapeDistances)
 	}
-	return reader.warnings
+	return reader.warnings, reader.hasContinuousBehavior
 }
 
 // stopTimeReader builds a ScheduledStopTime from each row of stop_times.txt.
@@ -2214,6 +2258,9 @@ type stopTimeReader struct {
 	// shape_dist_traveled value. It picks how a trip's missing times are
 	// interpolated, for the whole feed.
 	hasShapeDistances bool
+	// hasContinuousBehavior tracks effective continuous pickup/drop-off
+	// policies, including policies on rows that are later rejected.
+	hasContinuousBehavior bool
 	// warnings holds a warning for each row read so far that breaks a
 	// GTFS-Flex rule, unless discardWarnings is set.
 	warnings []warnings.StaticWarning
@@ -2302,8 +2349,25 @@ func (r *stopTimeReader) readVisit() (stopTimeVisit, bool) {
 	}, true
 }
 
+// recordContinuousBehavior checks the effective policies before validating
+// the rest of the row. A malformed visit can still declare continuous service.
+func (r *stopTimeReader) recordContinuousBehavior(tripIndex int) {
+	if tripIndex < 0 || tripIndex >= len(r.refs.trips) {
+		return
+	}
+	route := r.refs.trips[tripIndex].Route
+	if route == nil {
+		return
+	}
+	if continuousStopPolicy(r.continuousPickupColumn.Read(), route.ContinuousPickup) != PickupDropOffPolicy_No ||
+		continuousStopPolicy(r.continuousDropOffColumn.Read(), route.ContinuousDropOff) != PickupDropOffPolicy_No {
+		r.hasContinuousBehavior = true
+	}
+}
+
 // read builds the stop time for a valid visit in the current row.
 func (r *stopTimeReader) read(tripIndex int) (ScheduledStopTime, bool) {
+	r.recordContinuousBehavior(tripIndex)
 	visit, ok := r.readVisit()
 	if !ok {
 		return ScheduledStopTime{}, false
@@ -2405,16 +2469,17 @@ type stopVisit struct {
 // rows without a known stop (including every GTFS-Flex location or location
 // group row) are dropped. stop_id is optional because a feed with only Flex
 // service may leave it out.
-func parseTripStops(csv *csv.File, static *Static, stopIdToStop map[string]*Stop) {
+func parseTripStops(csv *csv.File, static *Static, stopIdToStop map[string]*Stop) bool {
 	refs := newStopTimeReferences(static, stopIdToStop)
 	reader, missing := newStopTimeReader(csv, refs)
 	if missing != nil {
 		fmt.Println(missing)
-		return
+		return hasRouteContinuousBehavior(static.Trips)
 	}
 	reader.discardWarnings = true
 
-	visitsByTrip := readTripRows(csv, reader.tripIDColumn, len(static.Trips), refs.tripIndexes, func(_ int) (stopVisit, bool) {
+	visitsByTrip := readTripRows(csv, reader.tripIDColumn, len(static.Trips), refs.tripIndexes, func(tripIndex int) (stopVisit, bool) {
+		reader.recordContinuousBehavior(tripIndex)
 		visit, ok := reader.readVisit()
 		return stopVisit{sequence: visit.sequence, stop: visit.place.stop}, ok && visit.place.stop != nil
 	})
@@ -2432,6 +2497,19 @@ func parseTripStops(csv *csv.File, static *Static, stopIdToStop map[string]*Stop
 		static.Trips[i].Stops = tripStops
 		visitsByTrip[i] = nil
 	}
+	return reader.hasContinuousBehavior
+}
+
+// hasRouteContinuousBehavior is used when StopTimesNone intentionally skips
+// stop_times.txt, leaving route-level policies as the available signal.
+func hasRouteContinuousBehavior(trips []ScheduledTrip) bool {
+	for _, trip := range trips {
+		if trip.Route != nil && (trip.Route.ContinuousPickup != PickupDropOffPolicy_No ||
+			trip.Route.ContinuousDropOff != PickupDropOffPolicy_No) {
+			return true
+		}
+	}
+	return false
 }
 
 // agenciesByID maps each agency ID to its first agency, so a repeated
