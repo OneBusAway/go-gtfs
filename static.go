@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"log"
 	"math"
 	"slices"
 	"sort"
@@ -906,13 +905,13 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 			File: constants.ShapesFile,
 			Action: func(file *csv.File) (w []warnings.StaticWarning) {
 				if stream != nil {
-					stream.countShapeRows(file)
+					w = stream.countShapeRows(file)
 					for shapeID := range stream.shapeRowCounts {
 						shapeIdToShape[shapeID] = &Shape{ID: shapeID}
 					}
 					return
 				}
-				result.Shapes = parseShapes(file)
+				result.Shapes, w = parseShapes(file)
 				for idx, shape := range result.Shapes {
 					shapeIdToShape[shape.ID] = &result.Shapes[idx]
 				}
@@ -932,7 +931,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 		{
 			File: constants.TripsFile,
 			Action: func(file *csv.File) (w []warnings.StaticWarning) {
-				result.Trips = parseScheduledTrips(file, routeIdToRoute, result.Services, shapeIdToShape)
+				result.Trips, w = parseScheduledTrips(file, routeIdToRoute, result.Services, shapeIdToShape)
 				for idx, trip := range result.Trips {
 					tripIdToScheduledTrip[trip.ID] = &result.Trips[idx]
 				}
@@ -988,8 +987,7 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 					return stream.countStopTimeRows(file, result, stopIdToStop)
 				}
 				if opts.StopTimes == StopTimesStopsOnly {
-					parseTripStops(file, result, stopIdToStop)
-					return nil
+					return parseTripStops(file, result, stopIdToStop)
 				}
 				return parseScheduledStopTimes(file, result, stopIdToStop)
 			},
@@ -1194,9 +1192,8 @@ func parseRoutes(csv *csv.File, agencies []Agency, preserveRawRouteColors bool) 
 	continuousDropOffColumn := csv.OptionalColumn("continuous_drop_off")
 	cemvSupportColumn := csv.OptionalColumn("cemv_support")
 	networkIDColumn := csv.OptionalColumn("network_id")
-	if err := csv.MissingRequiredColumns(); err != nil {
-		fmt.Println(err)
-		return nil, nil, nil
+	if missing := csv.MissingRequiredColumns(); len(missing) > 0 {
+		return nil, nil, missingColumnsWarning(csv, missing)
 	}
 
 	agencyIdToAgency := agenciesByID(agencies)
@@ -1207,7 +1204,9 @@ func parseRoutes(csv *csv.File, agencies []Agency, preserveRawRouteColors bool) 
 		var agency *Agency
 		if agencyID != "" {
 			if agency = agencyIdToAgency[agencyID]; agency == nil {
-				log.Printf("skipping route %s: no match for agency ID %s", routeID, agencyID)
+				w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+					Entity: "route", ID: routeID, Reason: fmt.Sprintf("no match for agency_id %q", agencyID),
+				}))
 				continue
 			}
 		} else if len(agencies) == 1 {
@@ -1215,7 +1214,9 @@ func parseRoutes(csv *csv.File, agencies []Agency, preserveRawRouteColors bool) 
 			// which case the route's agency is the unique agency in the feed.
 			agency = &agencies[0]
 		} else {
-			log.Printf("skipping route %s: no agency ID provided but no unique agency", routeID)
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "route", ID: routeID, Reason: "agency_id is empty and the feed has no unique agency",
+			}))
 			continue
 		}
 		routeColor := colorColumn.Read()
@@ -1242,7 +1243,9 @@ func parseRoutes(csv *csv.File, agencies []Agency, preserveRawRouteColors bool) 
 			CemvSupport:       parseCemvSupport(cemvSupportColumn.Read()),
 		}
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping route %+v because of missing keys %s", route, missingKeys)
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "route", ID: routeID, Reason: fmt.Sprintf("missing required values %v", missingKeys),
+			}))
 			continue
 		}
 		if _, exists := seen[routeID]; exists {
@@ -1277,9 +1280,8 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 	accessColumn := csv.OptionalColumn("stop_access")
 	directionColumn := csv.OptionalColumn("direction")
 
-	if err := csv.MissingRequiredColumns(); err != nil {
-		fmt.Println(err)
-		return nil, nil
+	if missing := csv.MissingRequiredColumns(); len(missing) > 0 {
+		return nil, missingColumnsWarning(csv, missing)
 	}
 
 	var stops []Stop
@@ -1325,7 +1327,9 @@ func parseStops(csv *csv.File, inheritWheelchairBoarding bool, levelIdToLevel ma
 			Direction:          directionColumn.Read(),
 		}
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping stop %+v because of missing keys %s", stop, missingKeys)
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "stop", ID: stopID, Reason: fmt.Sprintf("missing required values %v", missingKeys),
+			}))
 			continue
 		}
 		if parentStopId != "" {
@@ -1439,15 +1443,18 @@ func parseLocationGroups(csv *csv.File) ([]LocationGroup, []warnings.StaticWarni
 	}
 
 	var groups []LocationGroup
+	var w []warnings.StaticWarning
 	for csv.NextRow() {
 		id := idColumn.Read()
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping location group because of missing keys %s", missingKeys)
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "location group", ID: id, Reason: fmt.Sprintf("missing required values %v", missingKeys),
+			}))
 			continue
 		}
 		groups = append(groups, LocationGroup{Id: id, Name: nameColumn.Read()})
 	}
-	return groups, nil
+	return groups, w
 }
 
 // parseLocationGroupStops appends each row's stop to its group's Stops.
@@ -1471,7 +1478,9 @@ func parseLocationGroupStops(csv *csv.File, groups []LocationGroup, stopIdToStop
 		groupID := groupIDColumn.Read()
 		stopID := stopIDColumn.Read()
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping location group stop because of missing keys %s", missingKeys)
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "location group stop", ID: stopID, Reason: fmt.Sprintf("missing required values %v", missingKeys),
+			}))
 			continue
 		}
 		group := idToGroup[groupID]
@@ -1748,7 +1757,6 @@ rows:
 		}
 		startDate, err := parseTime(startDateColumn.Read(), timezone)
 		if err != nil {
-			log.Printf("Skipping calendar.txt row because of invalid start_date: %v (service_id %q)", err, serviceId)
 			w = append(w, warnings.NewStaticWarning(f, warnings.CalendarInvalidDate{
 				ServiceID: serviceId, Column: "start_date", Value: startDateColumn.Read(),
 			}))
@@ -1756,7 +1764,6 @@ rows:
 		}
 		endDate, err := parseTime(endDateColumn.Read(), timezone)
 		if err != nil {
-			log.Printf("Skipping calendar.txt row because of invalid end_date: %v (service_id %q)", err, serviceId)
 			w = append(w, warnings.NewStaticWarning(f, warnings.CalendarInvalidDate{
 				ServiceID: serviceId, Column: "end_date", Value: endDateColumn.Read(),
 			}))
@@ -1781,7 +1788,9 @@ rows:
 			EndDate:   endDate,
 		}
 		if missingKeys := f.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping calendar because of missing keys %s", missingKeys)
+			w = append(w, warnings.NewStaticWarning(f, warnings.RecordSkipped{
+				Entity: "calendar service", ID: serviceId, Reason: fmt.Sprintf("missing required values %v", missingKeys),
+			}))
 			continue
 		}
 		if _, exists := m[service.Id]; exists {
@@ -1802,8 +1811,8 @@ func parseCalendarDates(
 	dateColumn := csv.RequiredColumn("date")
 	exceptionTypeColumn := csv.RequiredColumn("exception_type")
 
-	if err := csv.MissingRequiredColumns(); err != nil {
-		fmt.Println(err)
+	if missing := csv.MissingRequiredColumns(); len(missing) > 0 {
+		w = append(w, missingColumnsWarning(csv, missing)...)
 		return
 	}
 
@@ -1831,11 +1840,6 @@ func parseCalendarDates(
 
 		date, err := parseTime(dateColumn.Read(), timezone)
 		if err != nil {
-			log.Printf(
-				"Skipping calendar_dates.txt row because of invalid date: %v (service_id %q)",
-				err,
-				serviceId,
-			)
 			w = append(w, warnings.NewStaticWarning(csv, warnings.CalendarInvalidDate{
 				ServiceID: serviceId, Column: "date", Value: dateColumn.Read(),
 			}))
@@ -1845,10 +1849,9 @@ func parseCalendarDates(
 		exceptionType := strings.TrimSpace(exceptionTypeColumn.Read())
 
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf(
-				"Skipping calendar because of missing keys %s",
-				missingKeys,
-			)
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "calendar date", ID: serviceId, Reason: fmt.Sprintf("missing required values %v", missingKeys),
+			}))
 			continue
 		}
 
@@ -1944,7 +1947,7 @@ func parseServiceDate(s string, loc *time.Location) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("service date %q does not exist in %s", s, loc)
 }
 
-func parseScheduledTrips(csv *csv.File, routeIdToRoute map[string]*Route, services []Service, shapeIDToShape map[string]*Shape) []ScheduledTrip {
+func parseScheduledTrips(csv *csv.File, routeIdToRoute map[string]*Route, services []Service, shapeIDToShape map[string]*Shape) ([]ScheduledTrip, []warnings.StaticWarning) {
 	routeIDColumn := csv.RequiredColumn("route_id")
 	serviceIDColumn := csv.RequiredColumn("service_id")
 	tripIDColumn := csv.RequiredColumn("trip_id")
@@ -1959,18 +1962,21 @@ func parseScheduledTrips(csv *csv.File, routeIdToRoute map[string]*Route, servic
 	safeDurationFactorColumn := csv.OptionalColumn("safe_duration_factor")
 	safeDurationOffsetColumn := csv.OptionalColumn("safe_duration_offset")
 
-	if err := csv.MissingRequiredColumns(); err != nil {
-		fmt.Println(err)
-		return nil
+	if missing := csv.MissingRequiredColumns(); len(missing) > 0 {
+		return nil, missingColumnsWarning(csv, missing)
 	}
 
 	idToService := servicesByID(services)
 	var trips []ScheduledTrip
+	var w []warnings.StaticWarning
 	for csv.NextRow() {
+		routeID := routeIDColumn.Read()
+		serviceID := serviceIDColumn.Read()
+		tripID := tripIDColumn.Read()
 		trip := ScheduledTrip{
-			Route:                routeIdToRoute[routeIDColumn.Read()],
-			Service:              idToService[serviceIDColumn.Read()],
-			ID:                   tripIDColumn.Read(),
+			Route:                routeIdToRoute[routeID],
+			Service:              idToService[serviceID],
+			ID:                   tripID,
 			Headsign:             tripHeadsignColumn.Read(),
 			ShortName:            tripShortNameColumn.Read(),
 			DirectionId:          parseDirectionID_GTFSStatic(directionIDColumn.ReadOr("")),
@@ -1983,29 +1989,37 @@ func parseScheduledTrips(csv *csv.File, routeIdToRoute map[string]*Route, servic
 		}
 
 		shapeIDOrNil := shapeIDColumn.Read()
+
+		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "trip", ID: trip.ID, Reason: fmt.Sprintf("missing required values %v", missingKeys),
+			}))
+			continue
+		}
+		if trip.Route == nil {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "trip", ID: trip.ID, Reason: fmt.Sprintf("references unknown route_id %q", routeID),
+			}))
+			continue
+		}
+		if trip.Service == nil {
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "trip", ID: trip.ID, Reason: fmt.Sprintf("references unknown service_id %q", serviceID),
+			}))
+			continue
+		}
 		if shapeIDOrNil != "" && shapeIDToShape != nil {
 			if shape, ok := shapeIDToShape[shapeIDOrNil]; ok {
 				trip.Shape = shape
 			} else {
-				log.Printf("Shape %s not found for trip %s", shapeIDOrNil, trip.ID)
+				w = append(w, warnings.NewStaticWarning(csv, warnings.ReferenceNotFound{
+					Entity: "trip", ID: trip.ID, Field: "shape_id", ReferenceID: shapeIDOrNil,
+				}))
 			}
-		}
-
-		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping trip because of missing keys %s", missingKeys)
-			continue
-		}
-		if trip.Route == nil {
-			log.Print("Skipping trip because of missing route")
-			continue
-		}
-		if trip.Service == nil {
-			log.Print("Skipping trip because of missing service")
-			continue
 		}
 		trips = append(trips, trip)
 	}
-	return trips
+	return trips, w
 }
 
 // stopTimeReferences resolves the ids a stop_times.txt row may point at.
@@ -2173,7 +2187,8 @@ func parseScheduledStopTimes(csv *csv.File, static *Static, stopIdToStop map[str
 	if missing != nil {
 		return missingColumnsWarning(csv, missing)
 	}
-	stopTimesByTrip := readTripRows(csv, reader.tripIDColumn, len(static.Trips), reader.refs.tripIndexes, reader.read)
+	stopTimesByTrip, rowWarnings := readTripRows(csv, reader.tripIDColumn, len(static.Trips), reader.refs.tripIndexes, reader.read)
+	reader.warnings = append(reader.warnings, rowWarnings...)
 	for i, stopTimes := range stopTimesByTrip {
 		if len(stopTimes) == 0 {
 			continue
@@ -2214,12 +2229,15 @@ type stopTimeReader struct {
 	// shape_dist_traveled value. It picks how a trip's missing times are
 	// interpolated, for the whole feed.
 	hasShapeDistances bool
-	// warnings holds a warning for each row read so far that breaks a
-	// GTFS-Flex rule, unless discardWarnings is set.
+	// warnings holds diagnostics produced while reading stop_times.txt,
+	// unless discardWarnings or discardSkippedWarnings suppresses that class.
 	warnings []warnings.StaticWarning
-	// discardWarnings is set by readers whose warnings were already
-	// reported by an earlier pass over the same file.
+	// discardWarnings is set by readers whose non-fatal row warnings are
+	// intentionally suppressed, such as StopTimesStopsOnly.
 	discardWarnings bool
+	// discardSkippedWarnings is set on a second streaming pass, after skipped
+	// row warnings were already reported by the counting pass.
+	discardSkippedWarnings bool
 }
 
 // newStopTimeReader returns nil and the names of any missing required columns.
@@ -2275,7 +2293,9 @@ func (r *stopTimeReader) readVisit() (stopTimeVisit, bool) {
 	rawStopSequence := r.stopSequenceColumn.Read()
 	stopSequence, err := strconv.Atoi(strings.TrimSpace(rawStopSequence))
 	if err != nil || stopSequence < 0 {
-		log.Printf("Skipping stop time because stop_sequence %q is not a non-negative integer", rawStopSequence)
+		r.warnSkipped(warnings.RecordSkipped{
+			Entity: "stop time", Reason: fmt.Sprintf("stop_sequence %q is not a non-negative integer", rawStopSequence),
+		})
 		return stopTimeVisit{}, false
 	}
 
@@ -2374,6 +2394,15 @@ func (r *stopTimeReader) warn(kind warnings.StaticWarningKind) {
 	r.warnings = append(r.warnings, warnings.NewStaticWarning(r.file, kind))
 }
 
+// warnSkipped reports a dropped row even when discardWarnings suppresses
+// non-fatal stop-time warnings. A later streaming pass can suppress these too.
+func (r *stopTimeReader) warnSkipped(kind warnings.StaticWarningKind) {
+	if r.discardSkippedWarnings {
+		return
+	}
+	r.warnings = append(r.warnings, warnings.NewStaticWarning(r.file, kind))
+}
+
 // finishTripStopTimes orders one trip's stop times by stop_sequence and fills
 // in missing times. hasShapeDistances must be stopTimeReader's value after it
 // has read every row of the file, because it decides how times are
@@ -2405,19 +2434,21 @@ type stopVisit struct {
 // rows without a known stop (including every GTFS-Flex location or location
 // group row) are dropped. stop_id is optional because a feed with only Flex
 // service may leave it out.
-func parseTripStops(csv *csv.File, static *Static, stopIdToStop map[string]*Stop) {
+func parseTripStops(csv *csv.File, static *Static, stopIdToStop map[string]*Stop) []warnings.StaticWarning {
 	refs := newStopTimeReferences(static, stopIdToStop)
 	reader, missing := newStopTimeReader(csv, refs)
 	if missing != nil {
-		fmt.Println(missing)
-		return
+		return missingColumnsWarning(csv, missing)
 	}
+	// Stops-only parsing intentionally suppresses rider-detail warnings, but
+	// skipped rows still need structured diagnostics.
 	reader.discardWarnings = true
 
-	visitsByTrip := readTripRows(csv, reader.tripIDColumn, len(static.Trips), refs.tripIndexes, func(_ int) (stopVisit, bool) {
+	visitsByTrip, rowWarnings := readTripRows(csv, reader.tripIDColumn, len(static.Trips), refs.tripIndexes, func(_ int) (stopVisit, bool) {
 		visit, ok := reader.readVisit()
 		return stopVisit{sequence: visit.sequence, stop: visit.place.stop}, ok && visit.place.stop != nil
 	})
+	reader.warnings = append(reader.warnings, rowWarnings...)
 	for i, visits := range visitsByTrip {
 		if len(visits) == 0 {
 			continue
@@ -2432,6 +2463,7 @@ func parseTripStops(csv *csv.File, static *Static, stopIdToStop map[string]*Stop
 		static.Trips[i].Stops = tripStops
 		visitsByTrip[i] = nil
 	}
+	return reader.warnings
 }
 
 // agenciesByID maps each agency ID to its first agency, so a repeated
@@ -2551,7 +2583,7 @@ func stopsByID(stops []Stop) map[string]*Stop {
 // rows and then copied into a slice of exactly that size, so the result
 // carries no slack capacity. A trip whose rows resume after another trip's
 // grows by append instead, and is trimmed to size once the file is read.
-func readTripRows[T any](f *csv.File, tripIDColumn csv.RequiredColumn, tripCount int, idToTripIndex map[string]int, readRow func(int) (T, bool)) [][]T {
+func readTripRows[T any](f *csv.File, tripIDColumn csv.RequiredColumn, tripCount int, idToTripIndex map[string]int, readRow func(int) (T, bool)) ([][]T, []warnings.StaticWarning) {
 	rowsByTrip := make([][]T, tripCount)
 	resumed := map[int]bool{}
 	var pending []T
@@ -2569,7 +2601,7 @@ func readTripRows[T any](f *csv.File, tripIDColumn csv.RequiredColumn, tripCount
 		}
 		pending = pending[:0]
 	}
-	eachTripRow(f, tripIDColumn, idToTripIndex, readRow, func(tripIndex int, row T) bool {
+	w := eachTripRow(f, tripIDColumn, idToTripIndex, readRow, func(tripIndex int, row T) bool {
 		if tripIndex != currentTrip {
 			flush()
 			currentTrip = tripIndex
@@ -2581,16 +2613,17 @@ func readTripRows[T any](f *csv.File, tripIDColumn csv.RequiredColumn, tripCount
 	for i := range resumed {
 		rowsByTrip[i] = append([]T(nil), rowsByTrip[i]...)
 	}
-	return rowsByTrip
+	return rowsByTrip, w
 }
 
 // eachTripRow reads every row of a stop_times-shaped file and passes the trip
 // index and the value readRow builds to accept, in file order, until accept
 // returns false. Rows for which readRow returns false, rows with missing
 // required values, and rows for unknown trips are dropped.
-func eachTripRow[T any](f *csv.File, tripIDColumn csv.RequiredColumn, idToTripIndex map[string]int, readRow func(int) (T, bool), accept func(tripIndex int, row T) bool) {
+func eachTripRow[T any](f *csv.File, tripIDColumn csv.RequiredColumn, idToTripIndex map[string]int, readRow func(int) (T, bool), accept func(tripIndex int, row T) bool) []warnings.StaticWarning {
 	// Rows of one trip are usually contiguous, so the trip of the previous row
 	// saves a map lookup on most rows.
+	var w []warnings.StaticWarning
 	var tripID string
 	tripIndex, known := 0, false
 	for f.NextRow() {
@@ -2608,13 +2641,16 @@ func eachTripRow[T any](f *csv.File, tripIDColumn csv.RequiredColumn, idToTripIn
 			continue
 		}
 		if missingKeys := f.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping stop time because of missing keys %s", missingKeys)
+			w = append(w, warnings.NewStaticWarning(f, warnings.RecordSkipped{
+				Entity: "stop time", ID: tripID, Reason: fmt.Sprintf("missing required values %v", missingKeys),
+			}))
 			continue
 		}
 		if !accept(tripIndex, row) {
-			return
+			return w
 		}
 	}
+	return w
 }
 
 // tripIndexByID maps each trip ID to its index in trips. When an ID repeats,
@@ -2799,11 +2835,10 @@ type ShapeRow struct {
 	ShapeDistTraveled *float64
 }
 
-func parseShapes(csv *csv.File) []Shape {
+func parseShapes(csv *csv.File) ([]Shape, []warnings.StaticWarning) {
 	reader, missing := newShapeReader(csv)
 	if missing != nil {
-		fmt.Println(missing)
-		return nil
+		return nil, missingColumnsWarning(csv, missing)
 	}
 
 	shapeIDToRowData := map[string][]ShapeRow{}
@@ -2812,17 +2847,20 @@ func parseShapes(csv *csv.File) []Shape {
 		return true
 	})
 
-	shapes := make([]Shape, 0, len(shapeIDToRowData))
-	for shapeID, rows := range shapeIDToRowData {
-		shapes = append(shapes, finishShape(shapeID, rows))
+	shapeIDs := make([]string, 0, len(shapeIDToRowData))
+	for shapeID := range shapeIDToRowData {
+		shapeIDs = append(shapeIDs, shapeID)
 	}
+	sort.Strings(shapeIDs)
 
-	// Sort the shapes by ID
-	sort.Slice(shapes, func(i, j int) bool {
-		return shapes[i].ID < shapes[j].ID
-	})
-
-	return shapes
+	shapes := make([]Shape, 0, len(shapeIDToRowData))
+	w := reader.warnings
+	for _, shapeID := range shapeIDs {
+		shape, shapeWarnings := finishShape(shapeID, shapeIDToRowData[shapeID])
+		shapes = append(shapes, shape)
+		w = append(w, shapeWarnings...)
+	}
+	return shapes, w
 }
 
 // shapeReader reads the rows of shapes.txt.
@@ -2833,6 +2871,8 @@ type shapeReader struct {
 	shapePtLonColumn        csv.RequiredColumn
 	shapePtSequenceColumn   csv.RequiredColumn
 	shapeDistTraveledColumn csv.OptionalColumn
+	warnings                []warnings.StaticWarning
+	discardWarnings         bool
 }
 
 // newShapeReader returns nil and the names of any missing required columns.
@@ -2851,8 +2891,15 @@ func newShapeReader(f *csv.File) (*shapeReader, []string) {
 	return reader, nil
 }
 
-// eachRow passes each row that has its required values to accept, in file
-// order, until accept returns false.
+// eachRow passes every valid shape point to accept in file order. Duplicate
+// sequences are resolved when the points are ordered in finishShape.
+func (r *shapeReader) warn(kind warnings.StaticWarningKind) {
+	if r.discardWarnings {
+		return
+	}
+	r.warnings = append(r.warnings, warnings.NewStaticWarning(r.file, kind))
+}
+
 func (r *shapeReader) eachRow(accept func(shapeID string, row ShapeRow) bool) {
 	for r.file.NextRow() {
 		shapeID := r.shapeIDColumn.Read()
@@ -2865,16 +2912,24 @@ func (r *shapeReader) eachRow(accept func(shapeID string, row ShapeRow) bool) {
 		shapeDistTraveled := parseFiniteFloat64(r.shapeDistTraveledColumn.Read())
 
 		if missingKeys := r.file.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping shape because of missing keys %s", missingKeys)
+			r.warn(warnings.RecordSkipped{
+				Entity: "shape point", ID: shapeID, Reason: fmt.Sprintf("missing required values %v", missingKeys),
+			})
 			continue
 		}
 		if shapePtLat == nil || shapePtLon == nil || shapePtSequence == nil {
-			log.Printf("Skipping shape point for shape_id %q because shape_pt_lat %q, shape_pt_lon %q or shape_pt_sequence %q is not a number", shapeID, rawShapePtLat, rawShapePtLon, rawShapePtSequence)
+			r.warn(warnings.RecordSkipped{
+				Entity: "shape point", ID: shapeID,
+				Reason: fmt.Sprintf("shape_pt_lat %q, shape_pt_lon %q and shape_pt_sequence %q must be valid numbers", rawShapePtLat, rawShapePtLon, rawShapePtSequence),
+			})
 			continue
 		}
 
 		if math.Abs(*shapePtLat) > 90 || math.Abs(*shapePtLon) > 180 || *shapePtSequence < 0 {
-			log.Printf("Skipping shape point for shape_id %q with out-of-range coordinates or sequence %d", shapeID, *shapePtSequence)
+			r.warn(warnings.RecordSkipped{
+				Entity: "shape point", ID: shapeID,
+				Reason: fmt.Sprintf("coordinates or shape_pt_sequence %d are out of range", *shapePtSequence),
+			})
 			continue
 		}
 
@@ -2890,17 +2945,19 @@ func (r *shapeReader) eachRow(accept func(shapeID string, row ShapeRow) bool) {
 	}
 }
 
-// finishShape orders one shape's rows by shape_pt_sequence and keeps the
-// first valid point for each sequence.
-func finishShape(shapeID string, rows []ShapeRow) Shape {
+// finishShape orders the accepted rows of one shape by shape_pt_sequence.
+func finishShape(shapeID string, rows []ShapeRow) (Shape, []warnings.StaticWarning) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		return rows[i].ShapePtSequence < rows[j].ShapePtSequence
 	})
 
 	points := make([]ShapePoint, 0, len(rows))
+	var w []warnings.StaticWarning
 	for i, row := range rows {
 		if i > 0 && rows[i-1].ShapePtSequence == row.ShapePtSequence {
-			log.Printf("Skipping duplicate shape_pt_sequence %d for shape_id %q", row.ShapePtSequence, shapeID)
+			w = append(w, warnings.NewFileWarning(constants.ShapesFile, warnings.ShapeDuplicateSequence{
+				ShapeID: shapeID, Sequence: row.ShapePtSequence,
+			}))
 			continue
 		}
 		points = append(points, ShapePoint{
@@ -2909,7 +2966,7 @@ func finishShape(shapeID string, rows []ShapeRow) Shape {
 			Distance:  row.ShapeDistTraveled,
 		})
 	}
-	return Shape{ID: shapeID, Points: points}
+	return Shape{ID: shapeID, Points: points}, w
 }
 
 func parseFrequencies(
@@ -2936,31 +2993,41 @@ func parseFrequencies(
 		rawExactTimes := exactTimesColumn.Read()
 
 		if missingKeys := csv.MissingRowKeys(); len(missingKeys) > 0 {
-			log.Printf("Skipping frequency because of missing keys %s", missingKeys)
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "frequency", ID: tripID, Reason: fmt.Sprintf("missing required values %v", missingKeys),
+			}))
 			continue
 		}
 
 		scheduledTripOrNil := tripIDToScheduledTrip[tripID]
 		if scheduledTripOrNil == nil {
-			log.Printf("Skipping frequency because of missing trip %s", tripID)
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "frequency", ID: tripID, Reason: "references an unknown trip_id",
+			}))
 			continue
 		}
 
 		headwaySecsOrNil := parseInt32(headwaySecs)
 		if headwaySecsOrNil == nil || *headwaySecsOrNil <= 0 {
-			log.Print("Skipping frequency because of invalid headway_secs")
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "frequency", ID: tripID, Reason: fmt.Sprintf("headway_secs %q must be a positive integer", headwaySecs),
+			}))
 			continue
 		}
 
 		startTimeDuration, startTimeDurationOk := parseGtfsTimeToDuration(startTime)
 		if !startTimeDurationOk {
-			log.Print("Skipping frequency because of invalid start_time")
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "frequency", ID: tripID, Reason: fmt.Sprintf("start_time %q is not a valid GTFS time", startTime),
+			}))
 			continue
 		}
 
 		endTimeDuration, endTimeDurationOk := parseGtfsTimeToDuration(endTime)
 		if !endTimeDurationOk {
-			log.Print("Skipping frequency because of invalid end_time")
+			w = append(w, warnings.NewStaticWarning(csv, warnings.RecordSkipped{
+				Entity: "frequency", ID: tripID, Reason: fmt.Sprintf("end_time %q is not a valid GTFS time", endTime),
+			}))
 			continue
 		}
 

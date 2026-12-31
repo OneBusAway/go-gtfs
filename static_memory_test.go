@@ -374,7 +374,7 @@ func TestParseStatic_StopTimesStopsOnly(t *testing.T) {
 		}
 		full.Trips[i].StopTimes = nil
 	}
-	dropStopTimeWarnings(full)
+	dropNonSkippedStopTimeWarnings(full)
 	if diff := cmp.Diff(dumpStatic(full), dumpStatic(result)); diff != "" {
 		t.Errorf("result differs from a full parse beyond stop times:\n%s", diff)
 	}
@@ -479,15 +479,34 @@ func TestParseStatic_InterleavedStopTimesMemory(t *testing.T) {
 	}
 }
 
-// dropStopTimeWarnings removes the warnings a full parse raises on
-// stop_times.txt rows, which a parse that skips or slims stop times never
-// sees.
+// dropNonSkippedStopTimeWarnings removes stop-time warnings that a full parse
+// raises but a StopTimesStopsOnly parse does not produce. RecordSkipped
+// warnings are retained because both parsing modes report skipped rows.
+func dropNonSkippedStopTimeWarnings(s *Static) {
+	var kept []warnings.StaticWarning
+
+	for _, w := range s.Warnings {
+		if w.File == constants.StopTimesFile {
+			if _, skipped := w.Kind.(warnings.RecordSkipped); !skipped {
+				continue
+			}
+		}
+
+		kept = append(kept, w)
+	}
+
+	s.Warnings = kept
+}
+
+// dropStopTimeWarnings removes all stop-time warnings.
 func dropStopTimeWarnings(s *Static) {
 	var kept []warnings.StaticWarning
+
 	for _, w := range s.Warnings {
 		if w.File != constants.StopTimesFile {
 			kept = append(kept, w)
 		}
 	}
+
 	s.Warnings = kept
 }

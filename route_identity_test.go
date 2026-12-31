@@ -25,8 +25,22 @@ func TestDuplicateRouteUsesFirstValidAgency(t *testing.T) {
 	if route != &feed.Routes[0] || route.Agency.Id != "city" || route.Network == nil || route.Network.Id != "city" {
 		t.Fatalf("want the trip on the City Bus route and city network, got %+v", route)
 	}
-	if len(feed.Warnings) != 1 || feed.Warnings[0].Kind != (warnings.DuplicateRouteID{RouteID: "route_id"}) ||
-		feed.Warnings[0].RowNumber != 3 {
-		t.Fatalf("want a warning pointing to the second valid route, got %+v", feed.Warnings)
+	if len(feed.Warnings) != 2 {
+		t.Fatalf("got %d warnings, want 2: %+v", len(feed.Warnings), feed.Warnings)
+	}
+
+	skipped, ok := feed.Warnings[0].Kind.(warnings.RecordSkipped)
+	if !ok ||
+		skipped.Entity != "route" ||
+		skipped.ID != "route_id" ||
+		feed.Warnings[0].RowNumber != 1 {
+		t.Errorf("first warning = %+v, want skipped route at row 1", feed.Warnings[0])
+	}
+
+	duplicate, ok := feed.Warnings[1].Kind.(warnings.DuplicateRouteID)
+	if !ok ||
+		duplicate.RouteID != "route_id" ||
+		feed.Warnings[1].RowNumber != 3 {
+		t.Errorf("second warning = %+v, want duplicate route at row 3", feed.Warnings[1])
 	}
 }

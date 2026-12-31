@@ -11,6 +11,11 @@ import (
 	"github.com/OneBusAway/go-gtfs/warnings"
 )
 
+type shapeDuplicateKey struct {
+	shapeID  string
+	sequence int32
+}
+
 // StaticStream is a static feed parsed without its stop times and shape
 // points. It reads those, the bulk of a large feed, on demand, so the whole
 // feed never has to be in memory at once.
@@ -19,7 +24,8 @@ import (
 // nil, Static.Shapes is nil, and a trip's Shape carries only its ID: its
 // points are nil even when the shape has points. Read the stop times with
 // EachTripStopTimes and the shapes with EachShape; both give the same values
-// ParseStatic would.
+// ParseStatic would. Duplicate shape-sequence warnings are discovered lazily
+// and appended to Static.Warnings as EachShape yields the affected shapes.
 //
 // The stream reads from the trips and stops as parsed. A caller may replace
 // Static.Trips or Static.Stops, with a filtered copy for example, but must not
@@ -41,8 +47,11 @@ type StaticStream struct {
 	// hasShapeDistances is true when any stop time in the feed has a
 	// shape_dist_traveled value, which decides how times are interpolated.
 	hasShapeDistances bool
-	// shapeRowCounts holds how many points each shape has.
+	// shapeRowCounts holds how many valid points each shape has.
 	shapeRowCounts map[string]int
+	// reportedShapeDuplicates tracks how many duplicate-sequence warnings
+	// EachShape has already added for each shape and sequence.
+	reportedShapeDuplicates map[shapeDuplicateKey]int
 }
 
 // ParseStaticStream parses the feed in r, of the given size, as a
@@ -60,7 +69,11 @@ func ParseStaticStream(r io.ReaderAt, size int64, opts ParseStaticOptions) (*Sta
 	if err != nil {
 		return nil, err
 	}
-	stream := &StaticStream{files: staticZipFiles(reader), shapeRowCounts: map[string]int{}}
+	stream := &StaticStream{
+		files:                   staticZipFiles(reader),
+		shapeRowCounts:          map[string]int{},
+		reportedShapeDuplicates: map[shapeDuplicateKey]int{},
+	}
 	stream.Static, err = parseStatic(stream.files, opts, stream)
 	if err != nil {
 		return nil, err
@@ -91,24 +104,25 @@ func (s *StaticStream) countStopTimeRows(file *csv.File, static *Static, stopIdT
 	if missing != nil {
 		return missingColumnsWarning(file, missing)
 	}
-	eachTripRow(file, reader.tripIDColumn, s.refs.tripIndexes, reader.read, func(tripIndex int, _ ScheduledStopTime) bool {
+	rowWarnings := eachTripRow(file, reader.tripIDColumn, s.refs.tripIndexes, reader.read, func(tripIndex int, _ ScheduledStopTime) bool {
 		s.stopTimeCounts[tripIndex]++
 		return true
 	})
+	reader.warnings = append(reader.warnings, rowWarnings...)
 	s.hasShapeDistances = reader.hasShapeDistances
 	return reader.warnings
 }
 
-func (s *StaticStream) countShapeRows(file *csv.File) {
+func (s *StaticStream) countShapeRows(file *csv.File) []warnings.StaticWarning {
 	reader, missing := newShapeReader(file)
 	if missing != nil {
-		fmt.Println(missing)
-		return
+		return missingColumnsWarning(file, missing)
 	}
 	reader.eachRow(func(shapeID string, _ ShapeRow) bool {
 		s.shapeRowCounts[shapeID]++
 		return true
 	})
+	return reader.warnings
 }
 
 // EachTripStopTimes calls fn with the index of each trip that has stop times,
@@ -131,6 +145,7 @@ func (s *StaticStream) EachTripStopTimes(fn func(tripIndex int, stopTimes []Sche
 	}
 	// countStopTimeRows already reported this file's warnings.
 	reader.discardWarnings = true
+	reader.discardSkippedWarnings = true
 
 	groups := newGroupBuffer[int, ScheduledStopTime](func(tripIndex int) int { return s.stopTimeCounts[tripIndex] })
 	var fnErr error
@@ -148,8 +163,9 @@ func (s *StaticStream) EachTripStopTimes(fn func(tripIndex int, stopTimes []Sche
 // EachShape calls fn with each shape, its points ordered by
 // shape_pt_sequence as ParseStatic does. Shapes come in the order their last
 // point appears in shapes.txt. Like EachTripStopTimes, it holds the points of
-// the shapes it hasn't finished. It stops at the first error fn returns and
-// returns it.
+// the shapes it hasn't finished. Duplicate-sequence warnings discovered
+// while yielding shapes are appended to Static.Warnings. It stops at the first
+// error fn returns and returns it.
 func (s *StaticStream) EachShape(fn func(Shape) error) error {
 	if len(s.shapeRowCounts) == 0 {
 		return nil
@@ -162,6 +178,8 @@ func (s *StaticStream) EachShape(fn func(Shape) error) error {
 	if missing != nil {
 		return file.Close()
 	}
+	// countShapeRows already reported invalid points.
+	reader.discardWarnings = true
 
 	groups := newGroupBuffer[string, ShapeRow](func(shapeID string) int { return s.shapeRowCounts[shapeID] })
 	var fnErr error
@@ -170,7 +188,25 @@ func (s *StaticStream) EachShape(fn func(Shape) error) error {
 		if !done {
 			return true
 		}
-		fnErr = fn(finishShape(shapeID, rows))
+		shape, shapeWarnings := finishShape(shapeID, rows)
+		var occurrences map[shapeDuplicateKey]int
+		for _, warning := range shapeWarnings {
+			duplicate, ok := warning.Kind.(warnings.ShapeDuplicateSequence)
+			if !ok {
+				continue
+			}
+			key := shapeDuplicateKey{shapeID: duplicate.ShapeID, sequence: duplicate.Sequence}
+			if occurrences == nil {
+				occurrences = make(map[shapeDuplicateKey]int)
+			}
+			occurrence := occurrences[key]
+			occurrences[key]++
+			if occurrence >= s.reportedShapeDuplicates[key] {
+				s.Static.Warnings = append(s.Static.Warnings, warning)
+				s.reportedShapeDuplicates[key]++
+			}
+		}
+		fnErr = fn(shape)
 		return fnErr == nil
 	})
 	return firstError(fnErr, file.Close())
