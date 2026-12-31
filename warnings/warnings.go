@@ -132,9 +132,10 @@ func (w AgencyMissingValues) Error() string {
 	return fmt.Sprintf("agency %q is missing values %s", w.AgencyID, w.Columns)
 }
 
-// ServiceDatesMissing reports a dataset that contains neither calendar.txt
-// nor calendar_dates.txt. At least one of these files is required to define
-// the dates on which trips operate.
+// ServiceDatesMissing reports a dataset in which neither calendar.txt nor
+// calendar_dates.txt has any rows, whether absent, empty or header-only. At
+// least one of these files is required to define the dates on which trips
+// operate.
 type ServiceDatesMissing struct{}
 
 func (ServiceDatesMissing) Error() string {
@@ -142,14 +143,15 @@ func (ServiceDatesMissing) Error() string {
 }
 
 // ShapesRequired reports a feed with continuous pickup or drop-off behavior
-// but no shapes.txt file.
+// whose shapes.txt is absent, empty or header-only.
 type ShapesRequired struct{}
 
 func (ShapesRequired) Error() string {
 	return "shapes.txt is required for trips with continuous pickup or drop-off behavior"
 }
 
-// LevelsRequired reports a feed with an elevator pathway but no levels.txt file.
+// LevelsRequired reports a feed with an elevator pathway whose levels.txt is
+// absent, empty or header-only.
 type LevelsRequired struct{}
 
 func (LevelsRequired) Error() string {

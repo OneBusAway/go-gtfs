@@ -2390,11 +2390,24 @@ func TestParse(t *testing.T) {
 			if err != nil {
 				t.Errorf("error when parsing: %s", err)
 			}
+			// Most feeds here keep newZipBuilder's header-only calendar.txt.
+			// TestParseStatic_HeaderOnlyConditionalFiles covers its warning.
+			actual.Warnings = withoutServiceDatesMissing(actual.Warnings)
 			if diff := cmp.Diff(actual, tc.expected); diff != "" {
 				t.Errorf("not the same: \ngot: %+v != \nwant:%+v\ndiff:%s", actual, tc.expected, diff)
 			}
 		})
 	}
+}
+
+func withoutServiceDatesMissing(all []warnings.StaticWarning) []warnings.StaticWarning {
+	var kept []warnings.StaticWarning
+	for _, w := range all {
+		if _, ok := w.Kind.(warnings.ServiceDatesMissing); !ok {
+			kept = append(kept, w)
+		}
+	}
+	return kept
 }
 
 // stopID, routeID and tripID return the ID of a possibly nil reference.
@@ -2424,8 +2437,8 @@ type zipBuilder struct {
 }
 
 func newZipBuilder() *zipBuilder {
-	// Keep a neutral calendar header in feeds used by tests for unrelated
-	// parser behavior. Tests for missing calendar files remove it explicitly.
+	// Every file here has a header but no rows, so these feeds get a
+	// ServiceDatesMissing warning. Use newZipBuilderWithDefaults to avoid it.
 	return (&zipBuilder{m: map[string]string{}}).add(
 		"agency.txt", "agency_id,agency_name,agency_url,agency_timezone",
 	).add(
@@ -2816,10 +2829,7 @@ func TestParseStatic_StopTimeForUnknownTripIsSkipped(t *testing.T) {
 func TestParseStatic_WarningRowContentSurvivesLaterRows(t *testing.T) {
 	// csv.File reuses its row storage, so a warning raised on a row that is
 	// not the last one in its file must hold its own copy of the row.
-	content := newZipBuilder().add(
-		"stops.txt",
-		"stop_id\nstop_id",
-	).add(
+	content := newZipBuilderWithDefaults().add(
 		"location_groups.txt",
 		"location_group_id\ng1",
 	).add(

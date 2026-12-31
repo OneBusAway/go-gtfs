@@ -1068,21 +1068,21 @@ func parseStatic(fileNameToFile map[constants.StaticFile]*zip.File, opts ParseSt
 
 	// calendar.txt and calendar_dates.txt are conditional alternatives. The
 	// parser cannot infer which dates are intentionally absent from a
-	// calendar_dates-only feed, but it can report when neither file is present.
-	if isAbsentOrEmpty(fileNameToFile[constants.CalendarFile]) &&
-		isAbsentOrEmpty(fileNameToFile[constants.CalendarDatesFile]) {
+	// calendar_dates-only feed, but it can report when neither file has any rows.
+	if hasNoRows(fileNameToFile, constants.CalendarFile) &&
+		hasNoRows(fileNameToFile, constants.CalendarDatesFile) {
 		result.Warnings = append(result.Warnings, warnings.NewFileWarning(
 			constants.CalendarFile, warnings.ServiceDatesMissing{},
 		))
 	}
 
-	if hasContinuousBehavior && isAbsentOrEmpty(fileNameToFile[constants.ShapesFile]) {
+	if hasContinuousBehavior && hasNoRows(fileNameToFile, constants.ShapesFile) {
 		result.Warnings = append(result.Warnings, warnings.NewFileWarning(
 			constants.ShapesFile, warnings.ShapesRequired{},
 		))
 	}
 
-	if hasElevatorPathway && isAbsentOrEmpty(fileNameToFile[constants.LevelsFile]) {
+	if hasElevatorPathway && hasNoRows(fileNameToFile, constants.LevelsFile) {
 		result.Warnings = append(result.Warnings, warnings.NewFileWarning(
 			constants.LevelsFile, warnings.LevelsRequired{},
 		))
@@ -1136,6 +1136,23 @@ func openCsvFile(file constants.StaticFile, zipFile *zip.File) (*csv.File, error
 // not provided. A zero-byte file has no header row and is meaningless.
 func isAbsentOrEmpty(zipFile *zip.File) bool {
 	return zipFile == nil || zipFile.UncompressedSize64 == 0
+}
+
+// hasNoRows reports whether a feed file is absent, empty, or has a header but
+// no rows. It reads the file itself, up to the first row, so it also works for
+// files the options skip. A file that cannot be read is not reported as having
+// no rows: its problem is a different one.
+func hasNoRows(files map[constants.StaticFile]*zip.File, name constants.StaticFile) bool {
+	zipFile := files[name]
+	if isAbsentOrEmpty(zipFile) {
+		return true
+	}
+	file, err := openCsvFile(name, zipFile)
+	if err != nil {
+		return false
+	}
+	hasRow := file.NextRow()
+	return file.Close() == nil && !hasRow
 }
 
 // parseLocationsFile reads locations.geojson, when present and non-empty, into

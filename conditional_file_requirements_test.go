@@ -176,8 +176,11 @@ func TestParseStatic_RequiresShapesForContinuousBehavior(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if hasWarningKind[warnings.ShapesRequired](want) != hasWarningKind[warnings.ShapesRequired](got.Static) {
-			t.Fatalf("ParseStatic warnings = %+v; ParseStaticStream warnings = %+v", want.Warnings, got.Static.Warnings)
+		if !hasWarningKind[warnings.ShapesRequired](want) {
+			t.Errorf("ParseStatic warnings = %+v, want ShapesRequired", want.Warnings)
+		}
+		if !hasWarningKind[warnings.ShapesRequired](got.Static) {
+			t.Errorf("ParseStaticStream warnings = %+v, want ShapesRequired", got.Static.Warnings)
 		}
 	})
 
@@ -252,4 +255,108 @@ func TestParseStatic_RequiresLevelsForElevatorPathways(t *testing.T) {
 			t.Fatalf("warnings = %+v, unexpected LevelsRequired", static.Warnings)
 		}
 	})
+}
+
+// A file with a header but no rows provides nothing, so it does not satisfy a
+// conditional requirement.
+func TestParseStatic_HeaderOnlyConditionalFiles(t *testing.T) {
+	const (
+		calendarHeader      = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date"
+		calendarDatesHeader = "service_id,date,exception_type"
+		shapesHeader        = "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence"
+	)
+	continuousFeed := func(shapes ...string) []byte {
+		return newZipBuilderWithDefaults().
+			add("routes.txt", "route_id,route_type,continuous_pickup", "route_id,3,0").
+			add("stop_times.txt",
+				"trip_id,stop_id,arrival_time,departure_time,stop_sequence",
+				"trip_id,stop_id,08:00:00,08:00:00,1").
+			add("shapes.txt", shapes...).
+			build()
+	}
+	elevatorFeed := func(levels ...string) []byte {
+		return newZipBuilderWithDefaults().
+			add("stops.txt", "stop_id,location_type,parent_station", "station,1,", "entrance,2,station", "node,3,station").
+			add("pathways.txt", "pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional", "pathway,entrance,node,5,1").
+			add("levels.txt", levels...).
+			build()
+	}
+
+	for _, tc := range []struct {
+		name string
+		feed []byte
+		opts ParseStaticOptions
+		has  func(*Static) bool
+		want bool
+	}{
+		{
+			name: "both calendar files header-only",
+			feed: newZipBuilderWithDefaults().
+				add("calendar.txt", calendarHeader).
+				add("calendar_dates.txt", calendarDatesHeader, "").
+				build(),
+			has:  hasWarningKind[warnings.ServiceDatesMissing],
+			want: true,
+		},
+		{
+			name: "calendar.txt header-only, calendar_dates.txt absent",
+			feed: newZipBuilderWithDefaults().add("calendar.txt", calendarHeader).build(),
+			has:  hasWarningKind[warnings.ServiceDatesMissing],
+			want: true,
+		},
+		{
+			name: "calendar.txt header-only, calendar_dates.txt has rows",
+			feed: newZipBuilderWithDefaults().
+				add("calendar.txt", calendarHeader).
+				add("calendar_dates.txt", calendarDatesHeader, "service_id,20220505,1").
+				build(),
+			has: hasWarningKind[warnings.ServiceDatesMissing],
+		},
+		{
+			name: "calendar.txt has only an invalid row",
+			feed: newZipBuilderWithDefaults().
+				add("calendar.txt", calendarHeader, "service_id,1,1,1,1,1,1,1,bad,20220507").
+				build(),
+			has: hasWarningKind[warnings.ServiceDatesMissing],
+		},
+		{
+			name: "shapes.txt header-only",
+			feed: continuousFeed(shapesHeader),
+			has:  hasWarningKind[warnings.ShapesRequired],
+			want: true,
+		},
+		{
+			name: "shapes.txt header-only with SkipShapes",
+			feed: continuousFeed(shapesHeader),
+			opts: ParseStaticOptions{SkipShapes: true},
+			has:  hasWarningKind[warnings.ShapesRequired],
+			want: true,
+		},
+		{
+			name: "shapes.txt first row is short",
+			feed: continuousFeed(shapesHeader, "shape,47.0"),
+			has:  hasWarningKind[warnings.ShapesRequired],
+		},
+		{
+			name: "levels.txt header-only",
+			feed: elevatorFeed("level_id,level_index"),
+			has:  hasWarningKind[warnings.LevelsRequired],
+			want: true,
+		},
+		{
+			name: "levels.txt first row is unreadable",
+			feed: elevatorFeed("level_id,level_index", "street"),
+			has:  hasWarningKind[warnings.LevelsRequired],
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			static, err := ParseStatic(tc.feed, tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := tc.has(static); got != tc.want {
+				t.Errorf("warning present = %t, want %t; warnings = %+v", got, tc.want, static.Warnings)
+			}
+		})
+	}
 }
