@@ -235,23 +235,29 @@ func ServiceTime(date time.Time, offset time.Duration) time.Time {
 	return time.Date(year, month, day, 12, 0, 0, 0, date.Location()).Add(-12 * time.Hour).Add(offset)
 }
 
+// utcDate keeps the local calendar date and uses UTC midnight as a comparison
+// key. Converting the instant to UTC first could change the day.
+func utcDate(date time.Time) time.Time {
+	year, month, day := date.Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}
+
 // ActiveOn reports whether service runs on the calendar date represented
 // by date. The clock time and timezone offset do not affect the comparison.
 func (service Service) ActiveOn(date time.Time) bool {
-	const layout = "20060102"
-	day := date.Format(layout)
+	day := utcDate(date)
 	for _, removed := range service.RemovedDates {
-		if removed.Format(layout) == day {
+		if utcDate(removed).Equal(day) {
 			return false
 		}
 	}
 	for _, added := range service.AddedDates {
-		if added.Format(layout) == day {
+		if utcDate(added).Equal(day) {
 			return true
 		}
 	}
 	if service.StartDate.IsZero() || service.EndDate.IsZero() ||
-		day < service.StartDate.Format(layout) || day > service.EndDate.Format(layout) {
+		day.Before(utcDate(service.StartDate)) || day.After(utcDate(service.EndDate)) {
 		return false
 	}
 	week := [...]bool{service.Sunday, service.Monday, service.Tuesday, service.Wednesday, service.Thursday, service.Friday, service.Saturday}
