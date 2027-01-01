@@ -10,10 +10,6 @@ import (
 // agency's timezone. Results mark the first instant of each date in first's
 // timezone and can be passed to ServiceTime. Skipped civil dates yield nothing.
 func (service Service) ActiveDates(first, last time.Time) iter.Seq[time.Time] {
-	utcDate := func(date time.Time) time.Time {
-		year, month, day := date.Date()
-		return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
-	}
 	return func(yield func(time.Time) bool) {
 		start, end := utcDate(first), utcDate(last)
 		if start.After(end) {
