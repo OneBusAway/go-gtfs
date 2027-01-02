@@ -2466,9 +2466,16 @@ func (r *stopTimeReader) warn(kind warnings.StaticWarningKind) {
 // has read every row of the file, because it decides how times are
 // interpolated for the whole feed.
 func finishTripStopTimes(stopTimes []ScheduledStopTime, hasShapeDistances bool) []ScheduledStopTime {
-	sort.Slice(stopTimes, func(a, b int) bool {
-		return stopTimes[a].StopSequence < stopTimes[b].StopSequence
-	})
+	// Trips often arrive in sequence order. Avoid setting up a reflective
+	// swapper for every trip, and compare by index to avoid copying rows.
+	for i := 1; i < len(stopTimes); i++ {
+		if stopTimes[i].StopSequence < stopTimes[i-1].StopSequence {
+			sort.Slice(stopTimes, func(a, b int) bool {
+				return stopTimes[a].StopSequence < stopTimes[b].StopSequence
+			})
+			break
+		}
+	}
 	result := interpolateTimedStopTimes(stopTimes, hasShapeDistances)
 	for i := range result {
 		result[i].TimesMissing = isUntimed(&result[i]) && !result[i].IsWindowed()
@@ -2510,8 +2517,8 @@ func parseTripStops(csv *csv.File, static *Static, stopIdToStop map[string]*Stop
 		if len(visits) == 0 {
 			continue
 		}
-		sort.Slice(visits, func(a, b int) bool {
-			return visits[a].sequence < visits[b].sequence
+		slices.SortFunc(visits, func(a, b stopVisit) int {
+			return cmp.Compare(a.sequence, b.sequence)
 		})
 		tripStops := make([]*Stop, len(visits))
 		for j := range visits {
